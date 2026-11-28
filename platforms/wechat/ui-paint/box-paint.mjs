@@ -253,7 +253,7 @@ export function singleLineTextCommand(n,r,border,run){
  return {op:'text',text:run.text,font:run.font,lang:run.lang,letterSpacing:run.letterSpacing,x,y,color:fill,
   ...(run.kerning&&run.kerning!=='auto'?{kerning:run.kerning}:{}),...(shadows.length?{shadows}:{})};
 }
-export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=false,textRunOf}={}){
+export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=false,textRunOf,svgCommandOf}={}){
  if(crossAncestor&&!stacking)throw Error('Cross-ancestor paint requires stacking mode');
  const commands=[],seen=new Set();
  let sequence=0,fragmentBudget=0;
@@ -277,7 +277,8 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
   if(layout.display==='none')return;
   const hasText=Array.from(n.element.childNodes??[]).some(x=>x.nodeType===3&&/[^\t\n\f\r ]/.test(String(x.textContent??'')));
   const button=n.element.localName==='button';
-  if(n.element.namespaceURI==='http://www.w3.org/2000/svg'||['img','canvas','video','input','textarea'].includes(n.element.localName)||
+  const svg=n.element.namespaceURI==='http://www.w3.org/2000/svg'&&n.element.localName==='svg';
+  if((n.element.namespaceURI==='http://www.w3.org/2000/svg'&&(!svg||typeof svgCommandOf!=='function'))||['img','canvas','video','input','textarea'].includes(n.element.localName)||
      (button&&(!hasText||typeof textRunOf!=='function'||s.appearance!=='none'||!['block','inline-block'].includes(layout.display))))throw Error('Unsupported replaced or control paint');
   if(hasText&&typeof textRunOf!=='function')throw Error('Unsupported text paint');
   if(s.appearance!==undefined&&s.appearance!=='none')throw Error('Unsupported native appearance');
@@ -323,7 +324,13 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
    commands.push(cmd);
    if(ox==='hidden')commands.push({op:'popClip'});
   }
-  const kids=n.children??[];
+  if(svg){
+   if(hasText||border.widths.some(Boolean)||round||Object.keys(layout).some(k=>/^padding-/.test(k)&&!['0','0px'].includes(layout[k])))throw Error('Unsupported SVG outer box decoration');
+   const cmd=svgCommandOf(n.element,r);
+   if(cmd?.op!=='svg')throw Error('Invalid SVG command');
+   commands.push(cmd);
+  }
+  const kids=svg?[]:(n.children??[]);
   if(crossAncestor){
    const clip=ox==='hidden'?{op:'pushClip',rect:border.inner,radius:border.innerRadius}:null;
    const nextAncestor={transformed:ancestor.transformed||meta.transformed,clipped:ancestor.clipped||!!clip};
@@ -376,7 +383,7 @@ function path(ctx,r,round,append=false){
  ctx.moveTo(x+round,y);ctx.arcTo(x+w,y,x+w,y+h,round);ctx.arcTo(x+w,y+h,x,y+h,round);
  ctx.arcTo(x,y+h,x,y,round);ctx.arcTo(x,y,x+w,y,round);ctx.closePath();
 }
-export function replayBoxPaint(ctx,list,{createSurface}={}){
+export function replayBoxPaint(ctx,list,{createSurface,replaySvg}={}){
  if(list?.schema!==1||!Array.isArray(list.commands))throw Error('Invalid paint list');
  let total=0,livePixels=0;
  function run(ctx,commands,groupDepth){
@@ -411,6 +418,10 @@ export function replayBoxPaint(ctx,list,{createSurface}={}){
      }
     }finally{ctx.restore();}
     continue;
+   }
+   if(c.op==='svg'){
+    if(typeof replaySvg!=='function')throw Error('Unsupported SVG replay adapter');
+    replaySvg(ctx,c);continue;
    }
    if(c.op==='text'){
     if(typeof c.text!=='string'||!c.text||c.text.length>4096||typeof c.font!=='string'||!c.font.trim()||typeof c.lang!=='string'||!/^[A-Za-z0-9-]{0,64}$/.test(c.lang)||![c.x,c.y,c.letterSpacing].every(finite)||Math.abs(c.letterSpacing)>512)throw Error('Invalid text paint command');

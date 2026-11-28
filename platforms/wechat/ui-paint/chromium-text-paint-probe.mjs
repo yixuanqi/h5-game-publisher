@@ -12,13 +12,14 @@ import {buildBoxPaintList} from './box-paint.mjs';
 import {textDescriptor,directTextRun} from '../ui-layout/text-metrics.mjs';
 import {measureIsolatedTypography} from '../ui-layout/isolated-font-provider.mjs';
 const {loadTaffy}=createRequire(import.meta.url)('../ui-layout/taffy-runtime.cjs');
-const [wasm,out]=process.argv.slice(2);
+const [wasm,out,mode]=process.argv.slice(2);
+const grayscale=mode==='--grayscale-diagnostic';
 fs.mkdirSync(out,{recursive:true});
-const report={stage:'V0.5.4d4a',scope:'single-line CJK/Latin text, intrinsic baseline, alignment and styled button, host only',host:'fail',wx:'not-run',releaseReady:false,visualParity:false,results:[]};
+const report={stage:'V0.5.4d4a',rasterPolicy:grayscale?'disable-lcd-text-diagnostic':'default',scope:'single-line CJK/Latin text, intrinsic baseline, alignment and styled button, host only',host:'fail',wx:'not-run',releaseReady:false,visualParity:false,results:[]};
 let browser;
 try{
  const backend=await loadTaffy({mode:'host',bytes:fs.readFileSync(wasm)});
- browser=await chromium.launch({headless:true});
+ browser=await chromium.launch({headless:true,args:grayscale?['--disable-lcd-text']:[]});
  const html='<div id="root"><div id="title">灰钟残誓</div><div id="subtitle">Ashen Bell Vow</div><button id="button">开始游戏 Start</button><div id="footer">Xbox &amp; PS 手柄</div></div>';
  const css='*{box-sizing:border-box;margin:0;padding:0}body{background:#fff}#root{position:relative;z-index:0;display:flex;flex-direction:column;width:320px;height:200px;padding:12px;row-gap:4px;background:#10243a;font-family:serif;font-size:16px;font-weight:400;color:#f5e9cc;white-space:nowrap}#title{display:block;width:296px;font-size:28px;font-weight:700;line-height:36px;text-align:center;letter-spacing:2px}#subtitle{display:block;width:296px;font-size:18px;line-height:26px;text-align:center;text-transform:uppercase;letter-spacing:1px}#button{appearance:none;display:block;width:200px;padding:4px 8px;border:2px solid #b78e45;border-radius:6px;background:#243d52;font-family:serif;font-size:18px;font-weight:400;line-height:26px;letter-spacing:1px;white-space:nowrap;text-align:center;color:#f5e9cc;opacity:0.75;transform:translateX(12px)}#footer{display:block;width:296px;font-size:14px;line-height:22px;text-align:right;letter-spacing:0px}';
  const plan=compileRuntimeCssPlan(css,{paint:true});
@@ -83,10 +84,11 @@ try{
    const result={viewport:env,phase,commands:list.commands.length,badPixels:bad,maxChannelDelta:max,meanMaxChannelDelta:sum/paintArea,badPixelRatio:bad/paintArea};
    result.textMetrics=metrics;result.textCommands=flatten(list.commands).filter(c=>c.op==='text');
    report.results.push(result);fs.writeFileSync(path.join(out,prefix+'-commands.json'),JSON.stringify(list,null,2));
-   assert.ok(bad/paintArea<=0.01&&sum/paintArea<=0.6,JSON.stringify(result));
+   result.withinTolerance=bad/paintArea<=0.01&&sum/paintArea<=0.6;
+   if(!grayscale)assert.ok(result.withinTolerance,JSON.stringify(result));
   }
   await context.close();
  }
- report.host='pass';
+ report.host=grayscale?'diagnostic': 'pass';
 }catch(e){report.error=String(e.stack||e);throw e;}
 finally{if(browser)await browser.close();fs.writeFileSync(path.join(out,'report.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report));}
