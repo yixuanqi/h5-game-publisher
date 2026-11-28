@@ -47,13 +47,14 @@ export function resolvePlanStyle(plan,element,env,parentStyle={}){
     apply(d.prop,d.value,d.important,[0,0,0],++inlineOrder,1,'<inline>');
   }
 
+  const inheritable=k=>inheritedProps.has(k)||(plan.paint===true&&['font-style','font-kerning','text-shadow','direction'].includes(k));
   const values={};
   for(const [k,v] of Object.entries(parentStyle||{})){
-    if(k.startsWith('--')||inheritedProps.has(k))values[k]=v;
+    if(k.startsWith('--')||inheritable(k))values[k]=v;
   }
   for(const [prop,entry] of Object.entries(winners)){
     if(entry.value==='inherit'){if(parentStyle[prop]!==undefined)values[prop]=parentStyle[prop];continue;}
-    if(entry.value==='unset'){if(inheritedProps.has(prop)&&parentStyle[prop]!==undefined)values[prop]=parentStyle[prop];continue;}
+    if(entry.value==='unset'){if(inheritable(prop)&&parentStyle[prop]!==undefined)values[prop]=parentStyle[prop];continue;}
     values[prop]=entry.value;
   }
   const scope={...values};

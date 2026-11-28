@@ -24,7 +24,7 @@ test('missing metrics, wrapping, mixed markup and unstyled native button are rej
  const mixed=leaf();mixed.element.childNodes.push({nodeType:1});assert.throws(()=>build(mixed),/Unsupported mixed/);
  const button=leaf();button.element.localName='button';assert.throws(()=>build(button),/Unsupported replaced/);
  button.paintStyle.appearance='none';assert.equal(build(button).commands[0].op,'text');
- assert.throws(()=>build(leaf({}, {'text-shadow':'1px 2px #000'})),/Unsupported single-line typography/);
+ assert.throws(()=>build(leaf({}, {'text-shadow':'1px 2px -3px #000'})),/Invalid text shadow/);
 });
 test('Canvas replays complete shaped text run with spacing and restores state',()=>{
  let depth=0;const calls=[];

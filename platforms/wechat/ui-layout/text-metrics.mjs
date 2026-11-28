@@ -7,6 +7,8 @@ export function textDescriptor(text,style={},viewport){
  if(!(size>0&&size<=512))throw Error('Unsupported font size');
  const family=style['font-family']??'serif',weight=style['font-weight']??'400';
  if(typeof family!=='string'||!family.trim()||! /^(?:normal|bold|[1-9]00)$/.test(weight))throw Error('Unsupported font descriptor');
+ const fontStyle=style['font-style']??'normal',kerning=style['font-kerning']??'auto';
+ if(!['normal','italic'].includes(fontStyle)||!['auto','normal','none'].includes(kerning))throw Error('Unsupported font style or kerning');
  const transform=style['text-transform']??'none';
  if(!['none','uppercase','lowercase'].includes(transform))throw Error('Unsupported text transform');
  const spacing=!style['letter-spacing']||style['letter-spacing']==='normal'?0:px(style['letter-spacing']);
@@ -14,7 +16,7 @@ export function textDescriptor(text,style={},viewport){
  const lineHeight=lh==='normal'?null:/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(lh)?Number(lh)*size:
    evaluateCssLength(lh,{viewport,percentageBase:size});
  if(lineHeight!==null&&!(lineHeight>0&&lineHeight<=4096))throw Error('Unsupported line height');
- return {text:transform==='uppercase'?text.toUpperCase():transform==='lowercase'?text.toLowerCase():text,font:weight+' '+size+'px '+family,letterSpacing:spacing,lineHeight};
+ return {text:transform==='uppercase'?text.toUpperCase():transform==='lowercase'?text.toLowerCase():text,font:(fontStyle==='italic'?'italic ':'')+weight+' '+size+'px '+family,letterSpacing:spacing,lineHeight,...(kerning==='auto'?{}:{kerning})};
 }
 export function directTextRun(el){
  const nodes=Array.from(el.childNodes??[]);

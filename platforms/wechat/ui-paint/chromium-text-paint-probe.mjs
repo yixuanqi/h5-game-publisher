@@ -26,7 +26,8 @@ try{
  const textKeys=new Set('font-family font-size font-weight line-height letter-spacing text-align text-transform color white-space font-style font-kerning text-shadow text-decoration direction'.split(' '));
  const module=fs.readFileSync(new URL('./box-paint.mjs',import.meta.url),'utf8');
  for(const env of [{width:844,height:390,pointer:'coarse'},{width:640,height:360,pointer:'coarse'}]){
-  const page=await browser.newPage({viewport:{width:env.width,height:env.height},deviceScaleFactor:1});
+  const context=await browser.newContext({viewport:{width:env.width,height:env.height},deviceScaleFactor:1});
+  const page=await context.newPage();
   await page.setContent('<!doctype html><html lang="en"><style>'+css+'</style>'+html);
   await page.evaluate(()=>document.fonts.ready.then(()=>true));
   const {document}=parseHTML('<html><body>'+html+'</body></html>');
@@ -53,7 +54,7 @@ try{
     for(const c of n.children)collect(c);
    }
    collect(tree);assert.equal(requests.length,4);
-   const metrics=await measureIsolatedTypography(page.context(),requests,{includeBaseline:true});
+   const metrics=await measureIsolatedTypography(context,requests,{includeBaseline:true});
    const runs=new Map(elements.map((el,i)=>[el,{...requests[i],...metrics[i]}]));
    const snap=createLayoutSnapshot(backend,tree,env,{measureSingleLine:({element})=>runs.get(element)});
    const list=buildBoxPaintList(tree,snap,{stacking:true,crossAncestor:true,textRunOf:el=>runs.get(el)});
@@ -84,7 +85,7 @@ try{
    report.results.push(result);fs.writeFileSync(path.join(out,prefix+'-commands.json'),JSON.stringify(list,null,2));
    assert.ok(bad/paintArea<=0.01&&sum/paintArea<=0.6,JSON.stringify(result));
   }
-  await page.close();
+  await context.close();
  }
  report.host='pass';
 }catch(e){report.error=String(e.stack||e);throw e;}

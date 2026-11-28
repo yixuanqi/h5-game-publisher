@@ -200,6 +200,21 @@ function stackMeta(n,parent){
 }
 // The adapter supplies authored typography plus independent intrinsic
 // metrics. Geometry is computed solely from the layout snapshot and edges.
+export function textShadows(value,currentColor='#000'){
+ if(value===undefined||value==='none')return [];
+ return splitLayers(value).map(layer=>{
+  const lengths=[],colors=[];
+  for(const t of splitLayers(layer,true)){
+   if(/^(?:0|[+-]?(?:\d+(?:\.\d+)?|\.\d+)px)$/.test(t))lengths.push(parseFloat(t));
+   else colors.push(t);
+  }
+  if(lengths.length<2||lengths.length>3||colors.length>1)throw Error('Unsupported text shadow '+layer);
+  const [dx,dy,blur=0]=lengths;
+  if(!lengths.every(v=>finite(v)&&Math.abs(v)<=128)||blur<0)throw Error('Invalid text shadow length');
+  const raw=colors[0]??'currentColor';
+  return {dx,dy,blur,color:color(raw.toLowerCase()==='currentcolor'?currentColor:raw)};
+ });
+}
 export function singleLineTextCommand(n,r,border,run){
  const style=n.textStyle??{},layout=n.style??{};
  const nodes=Array.from(n.element.childNodes??[]);
@@ -213,10 +228,11 @@ export function singleLineTextCommand(n,r,border,run){
   throw Error('Invalid single-line text paint metrics');
  if(!['normal','nowrap'].includes(style['white-space']??'normal')||
     !['block','inline-block','inline',undefined].includes(layout.display)||
-    !['normal',undefined].includes(style['font-style'])||
-    !['auto',undefined].includes(style['font-kerning'])||
+    !['normal','italic',undefined].includes(style['font-style'])||
+    !['auto','normal','none',undefined].includes(style['font-kerning'])||
+    (run.kerning??'auto')!==(style['font-kerning']??'auto')||
+    (run.font.startsWith('italic ')!==(style['font-style']==='italic'))||
     !['none',undefined].includes(style['text-decoration'])||
-    !['none',undefined].includes(style['text-shadow'])||
     !['ltr',undefined].includes(style.direction))
   throw Error('Unsupported single-line typography');
  const pad=side=>{
@@ -233,7 +249,9 @@ export function singleLineTextCommand(n,r,border,run){
  if(!['left','start','center','right','end'].includes(align))throw Error('Unsupported text alignment');
  const x=border.inner.x+l+(['right','end'].includes(align)?w-run.width:align==='center'?(w-run.width)/2:0);
  const y=border.inner.y+t+run.baseline;
- return {op:'text',text:run.text,font:run.font,lang:run.lang,letterSpacing:run.letterSpacing,x,y,color:color(style.color??'#000')};
+ const fill=color(style.color??'#000'),shadows=textShadows(style['text-shadow'],fill);
+ return {op:'text',text:run.text,font:run.font,lang:run.lang,letterSpacing:run.letterSpacing,x,y,color:fill,
+  ...(run.kerning&&run.kerning!=='auto'?{kerning:run.kerning}:{}),...(shadows.length?{shadows}:{})};
 }
 export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=false,textRunOf}={}){
  if(crossAncestor&&!stacking)throw Error('Cross-ancestor paint requires stacking mode');
@@ -402,9 +420,35 @@ export function replayBoxPaint(ctx,list,{createSurface}={}){
      // ligatures and combining marks. Nonzero spacing requires native API.
      ctx.font=c.font;ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.direction='ltr';
      if('lang' in ctx)ctx.lang=c.lang||'inherit';
-     if('fontKerning' in ctx)ctx.fontKerning='auto';
+     if(c.kerning!==undefined&&!['auto','normal','none'].includes(c.kerning))throw Error('Invalid text kerning');
+     if('fontKerning' in ctx)ctx.fontKerning=c.kerning??'auto';
+     else if(c.kerning&&c.kerning!=='auto')throw Error('Unsupported Canvas font kerning');
      if('letterSpacing' in ctx)ctx.letterSpacing=c.letterSpacing+'px';
      else if(c.letterSpacing!==0)throw Error('Unsupported Canvas letter spacing');
+     if(c.shadows!==undefined){
+      if(!Array.isArray(c.shadows)||c.shadows.length>64)throw Error('Invalid text shadow command');
+      const m=ctx.getTransform?.();
+      // CSS transforms scale/rotate the shadow kernel; Canvas shadow offsets
+      // do not. Limit this slice to unit scale + translation, including DPR 1.
+      if(!m||Math.abs(m.a-1)>1e-8||Math.abs(m.d-1)>1e-8||Math.abs(m.b)>1e-8||Math.abs(m.c)>1e-8)throw Error('Unsupported transformed text shadow');
+      const ink=ctx.measureText(c.text);
+      if(!finite(ink.actualBoundingBoxRight)||!finite(m.e))throw Error('Invalid text shadow ink bounds');
+      for(const s of [...c.shadows].reverse()){
+       if(![s.dx,s.dy,s.blur].every(v=>finite(v)&&Math.abs(v)<=128)||s.blur<0)throw Error('Invalid text shadow command');
+       ctx.shadowColor='rgba(0,0,0,0)';ctx.shadowBlur=0;ctx.shadowOffsetX=0;ctx.shadowOffsetY=0;
+       if(s.blur===0){
+        ctx.fillStyle=color(s.color);ctx.fillText(c.text,c.x+s.dx,c.y+s.dy);
+       }else{
+        // Paint only the shadow: move the opaque glyph source completely
+        // outside the canvas, and compensate the shadow offset. This avoids
+        // multiple foreground glyph draws when several shadows overlap.
+        const shift=-(Math.max(0,c.x+m.e)+Math.max(0,ink.actualBoundingBoxRight)+4*s.blur+4);
+        ctx.shadowColor=color(s.color);ctx.shadowBlur=s.blur;ctx.shadowOffsetX=s.dx-shift;ctx.shadowOffsetY=s.dy;
+        ctx.fillStyle='#000';ctx.fillText(c.text,c.x+shift,c.y);
+       }
+      }
+     }
+     ctx.shadowColor='rgba(0,0,0,0)';ctx.shadowBlur=0;ctx.shadowOffsetX=0;ctx.shadowOffsetY=0;
      ctx.fillStyle=color(c.color);ctx.fillText(c.text,c.x,c.y);
     }finally{ctx.restore();}
     continue;
