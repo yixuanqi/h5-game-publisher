@@ -253,7 +253,7 @@ export function singleLineTextCommand(n,r,border,run){
  return {op:'text',text:run.text,font:run.font,lang:run.lang,letterSpacing:run.letterSpacing,x,y,color:fill,
   ...(run.kerning&&run.kerning!=='auto'?{kerning:run.kerning}:{}),...(shadows.length?{shadows}:{})};
 }
-export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=false,textRunOf,svgCommandOf}={}){
+export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=false,textRunOf,svgCommandOf,generatedCommandsOf}={}){
  if(crossAncestor&&!stacking)throw Error('Cross-ancestor paint requires stacking mode');
  const commands=[],seen=new Set();
  let sequence=0,fragmentBudget=0;
@@ -324,6 +324,14 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
    if(ox==='hidden')commands.push({op:'pushClip',rect:border.inner,radius:border.innerRadius});
    commands.push(cmd);
    if(ox==='hidden')commands.push({op:'popClip'});
+  }
+  if(generatedCommandsOf){
+   const extra=generatedCommandsOf(n,r,border.inner);
+   if(!Array.isArray(extra)||extra.length>2||extra.some(c=>c?.op!=='group'||c.commands?.length!==1||c.commands[0]?.op!=='text'))throw Error('Unsupported generated paint commands');
+   if(extra.length&&(svg||!['relative','absolute','fixed'].includes(layout.position)))throw Error('Unsupported generated containing block');
+   if(extra.length&&ox==='hidden')commands.push({op:'pushClip',rect:border.inner,radius:border.innerRadius});
+   commands.push(...extra);
+   if(extra.length&&ox==='hidden')commands.push({op:'popClip'});
   }
   if(svg){
    if(hasText||border.widths.some(Boolean)||round||Object.keys(layout).some(k=>/^padding-/.test(k)&&!['0','0px'].includes(layout[k])))throw Error('Unsupported SVG outer box decoration');

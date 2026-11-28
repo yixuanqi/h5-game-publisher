@@ -20,10 +20,11 @@ function flex(value){
   if(a.length===3&&/^\d+(?:\.\d+)?$/.test(a[0])&&/^\d+(?:\.\d+)?$/.test(a[1]))return [['flex-grow',a[0]],['flex-shrink',a[1]],['flex-basis',a[2]]];
   throw Error('Unsupported flex shorthand: '+value);
 }
-export function expandRuntimeDeclaration(prop,value,{paint=false}={}){
+export function expandRuntimeDeclaration(prop,value,{paint=false,effects=false}={}){
   prop=String(prop).trim().toLowerCase();value=String(value).trim();
   if(!prop||!value)return [];
   if(prop.startsWith('--'))return [[prop,value]];
+  if(effects&&['content','transition','animation'].includes(prop))return [[prop,value]];
   if(prop==='flex')return flex(value);
   if(prop==='inset'){
     return four(value).map((v,i)=>[['top','right','bottom','left'][i],v]);
