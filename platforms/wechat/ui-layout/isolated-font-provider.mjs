@@ -12,12 +12,12 @@ export function typographyRequests(descriptors){
   return {text:d.text,font:d.font,letterSpacing:d.letterSpacing,lineHeight:d.lineHeight,lang:d.lang};
  });
 }
-export async function measureIsolatedTypography(context,descriptors){
+export async function measureIsolatedTypography(context,descriptors,{includeBaseline=false}={}){
  const requests=typographyRequests(descriptors);
  const page=await context.newPage();
  try{
   await page.setContent('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>html,body{margin:0;padding:0;-webkit-text-size-adjust:100%}</style><body></body>');
-  await page.evaluate(rs=>{
+  await page.evaluate(({rs,includeBaseline})=>{
    for(const d of rs){
     const row=document.createElement('div');
     row.style.cssText='display:block;margin:0;padding:0;border:0;';
@@ -27,17 +27,19 @@ export async function measureIsolatedTypography(context,descriptors){
     el.style.letterSpacing=d.letterSpacing+'px';
     el.style.lineHeight=d.lineHeight===null?'normal':d.lineHeight+'px';
     if(!el.style.fontSize)throw Error('Invalid isolated font '+d.font);
-    el.textContent=d.text;row.append(el);document.body.append(row);
+    el.textContent=d.text;
+    if(includeBaseline){const marker=document.createElement('span');marker.style.cssText='display:inline-block;width:0;height:0;margin:0;padding:0;border:0;vertical-align:baseline';el.append(marker);}
+    row.append(el);document.body.append(row);
    }
-  },requests);
+  },{rs:requests,includeBaseline});
   await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
-  const metrics=await page.evaluate(()=>[...document.body.children].map(row=>{
+  const metrics=await page.evaluate(includeBaseline=>[...document.body.children].map(row=>{
    // These are neutral unconstrained single-line typography samples only,
    // not the game nodes. The two intrinsic dimensions form the metric ABI.
    const el=row.firstElementChild,r=el.getBoundingClientRect();
-   return {width:r.width,height:r.height};
-  }));
-  if(metrics.length!==requests.length||metrics.some(m=>![m.width,m.height].every(v=>Number.isFinite(v)&&v>=0&&v<=1e6)||m.height===0))throw Error('Invalid isolated typography metrics');
+   return {width:r.width,height:r.height,...(includeBaseline?{baseline:el.lastElementChild.getBoundingClientRect().y-r.y}:{})};
+  }),includeBaseline);
+  if(metrics.length!==requests.length||metrics.some(m=>![m.width,m.height].every(v=>Number.isFinite(v)&&v>=0&&v<=1e6)||m.height===0||(includeBaseline&&(!Number.isFinite(m.baseline)||Math.abs(m.baseline)>4096))))throw Error('Invalid isolated typography metrics');
   return metrics;
  }finally{await page.close();}
 }

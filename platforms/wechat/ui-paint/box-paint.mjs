@@ -1,7 +1,7 @@
 // V0.5.4d1 bounded, serializable box paint list. No browser box reads.
 // All unsupported paint effects are rejected rather than silently discarded.
 const finite=n=>Number.isFinite(n)&&Math.abs(n)<=1e6;
-const paintProps=new Set('background background-color border-radius overflow-x overflow-y opacity z-index transform transform-origin visibility box-shadow border-top-color border-right-color border-bottom-color border-left-color border-top-style border-right-style border-bottom-style border-left-style'.split(' '));
+const paintProps=new Set('background background-color border-radius overflow-x overflow-y opacity z-index transform transform-origin visibility appearance box-shadow border-top-color border-right-color border-bottom-color border-left-color border-top-style border-right-style border-bottom-style border-left-style'.split(' '));
 function color(v){
  v=String(v).trim().toLowerCase();
  if(v==='transparent')return 'rgba(0,0,0,0)';
@@ -198,7 +198,44 @@ function stackMeta(n,parent){
  const special=context||position!=='static';
  return {position,opacity,transformed,context,special,level,phase:level<0?0:!special?1:level===0?2:3};
 }
-export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=false}={}){
+// The adapter supplies authored typography plus independent intrinsic
+// metrics. Geometry is computed solely from the layout snapshot and edges.
+export function singleLineTextCommand(n,r,border,run){
+ const style=n.textStyle??{},layout=n.style??{};
+ const nodes=Array.from(n.element.childNodes??[]);
+ if((n.children??[]).length||n.element.children?.length||nodes.some(x=>![3,8].includes(x.nodeType)))throw Error('Unsupported mixed text paint');
+ const raw=nodes.filter(x=>x.nodeType===3).map(x=>String(x.textContent??'')).join('').replace(/[\t\n\f\r ]+/g,' ').replace(/^ +| +$/g,'');
+ const transform=style['text-transform']??'none';
+ const expected=transform==='uppercase'?raw.toUpperCase():transform==='lowercase'?raw.toLowerCase():raw;
+ if(!['none','uppercase','lowercase'].includes(transform)||!raw||run?.text!==expected||run.text.length>4096||
+    typeof run.font!=='string'||!run.font.trim()||typeof run.lang!=='string'||!/^[A-Za-z0-9-]{0,64}$/.test(run.lang)||
+    ![run.width,run.height,run.baseline,run.letterSpacing].every(finite)||run.width<0||run.height<=0||Math.abs(run.baseline)>4096||Math.abs(run.letterSpacing)>512)
+  throw Error('Invalid single-line text paint metrics');
+ if(!['normal','nowrap'].includes(style['white-space']??'normal')||
+    !['block','inline-block','inline',undefined].includes(layout.display)||
+    !['normal',undefined].includes(style['font-style'])||
+    !['auto',undefined].includes(style['font-kerning'])||
+    !['none',undefined].includes(style['text-decoration'])||
+    !['none',undefined].includes(style['text-shadow'])||
+    !['ltr',undefined].includes(style.direction))
+  throw Error('Unsupported single-line typography');
+ const pad=side=>{
+  const v=String(layout['padding-'+side]??'0');
+  if(!/^(?:0|(?:\d+(?:\.\d*)?|\.\d+)px)$/.test(v))throw Error('Unsupported text padding '+v);
+  return Number.parseFloat(v);
+ };
+ const l=pad('left'),t=pad('top'),rr=pad('right'),b=pad('bottom');
+ const w=border.inner.width-l-rr,h=border.inner.height-t-b;
+ // d4a accepts one line in an auto-height content box. Do not invent
+ // multiline wrapping, native button vertical centering, or overflow ellipsis.
+ if(w<0||h<0||Math.abs(h-run.height)>0.5||run.width>w+0.5)throw Error('Unsupported text content box');
+ const align=style['text-align']??'start';
+ if(!['left','start','center','right','end'].includes(align))throw Error('Unsupported text alignment');
+ const x=border.inner.x+l+(['right','end'].includes(align)?w-run.width:align==='center'?(w-run.width)/2:0);
+ const y=border.inner.y+t+run.baseline;
+ return {op:'text',text:run.text,font:run.font,lang:run.lang,letterSpacing:run.letterSpacing,x,y,color:color(style.color??'#000')};
+}
+export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=false,textRunOf}={}){
  if(crossAncestor&&!stacking)throw Error('Cross-ancestor paint requires stacking mode');
  const commands=[],seen=new Set();
  let sequence=0,fragmentBudget=0;
@@ -220,8 +257,12 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
   seen.add(n.element);
   const layout=n.style??{},s=n.paintStyle??{};
   if(layout.display==='none')return;
-  if(n.element.namespaceURI==='http://www.w3.org/2000/svg'||['img','canvas','video','input','button','textarea'].includes(n.element.localName))throw Error('Unsupported replaced or control paint');
-  if(Array.from(n.element.childNodes??[]).some(x=>x.nodeType===3&&/[^\t\n\f\r ]/.test(String(x.textContent??''))))throw Error('Unsupported text paint');
+  const hasText=Array.from(n.element.childNodes??[]).some(x=>x.nodeType===3&&/[^\t\n\f\r ]/.test(String(x.textContent??'')));
+  const button=n.element.localName==='button';
+  if(n.element.namespaceURI==='http://www.w3.org/2000/svg'||['img','canvas','video','input','textarea'].includes(n.element.localName)||
+     (button&&(!hasText||typeof textRunOf!=='function'||s.appearance!=='none'||!['block','inline-block'].includes(layout.display))))throw Error('Unsupported replaced or control paint');
+  if(hasText&&typeof textRunOf!=='function')throw Error('Unsupported text paint');
+  if(s.appearance!==undefined&&s.appearance!=='none')throw Error('Unsupported native appearance');
   for(const k of Object.keys(s))if(!paintProps.has(k))throw Error('Unsupported paint property '+k);
   if(s.visibility!==undefined&&s.visibility!=='visible')throw Error('Unsupported paint visibility');
   if(!stacking&&(s.opacity!==undefined&&s.opacity!=='1'||s['z-index']!==undefined&&s['z-index']!=='auto'||s.transform!==undefined&&s.transform!=='none'||s['transform-origin']!==undefined||layout.position&&layout.position!=='static'||layout.order!==undefined&&layout.order!=='0'))throw Error('Unsupported paint stacking or positioning');
@@ -257,6 +298,12 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
     const strips=[{x:r.x,y:r.y,width:r.width,height:t},{x:r.x+r.width-rr,y:r.y+t,width:rr,height:r.height-t-b},{x:r.x,y:r.y+r.height-b,width:r.width,height:b},{x:r.x,y:r.y+t,width:l,height:r.height-t-b}];
     strips.forEach((rect,i)=>{if(border.widths[i])commands.push({op:'fill',rect,radius:0,color:border.colors[i]});});
    }
+  }
+  if(hasText){
+   const cmd=singleLineTextCommand(n,r,border,textRunOf(n.element));
+   if(ox==='hidden')commands.push({op:'pushClip',rect:border.inner,radius:border.innerRadius});
+   commands.push(cmd);
+   if(ox==='hidden')commands.push({op:'popClip'});
   }
   const kids=n.children??[];
   if(crossAncestor){
@@ -344,6 +391,21 @@ export function replayBoxPaint(ctx,list,{createSurface}={}){
        ctx.globalAlpha*=c.opacity;ctx.drawImage(layer,0,0);
       }finally{livePixels-=pixels;}
      }
+    }finally{ctx.restore();}
+    continue;
+   }
+   if(c.op==='text'){
+    if(typeof c.text!=='string'||!c.text||c.text.length>4096||typeof c.font!=='string'||!c.font.trim()||typeof c.lang!=='string'||!/^[A-Za-z0-9-]{0,64}$/.test(c.lang)||![c.x,c.y,c.letterSpacing].every(finite)||Math.abs(c.letterSpacing)>512)throw Error('Invalid text paint command');
+    ctx.save();
+    try{
+     // Shape the entire run once; splitting by code point breaks kerning,
+     // ligatures and combining marks. Nonzero spacing requires native API.
+     ctx.font=c.font;ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.direction='ltr';
+     if('lang' in ctx)ctx.lang=c.lang||'inherit';
+     if('fontKerning' in ctx)ctx.fontKerning='auto';
+     if('letterSpacing' in ctx)ctx.letterSpacing=c.letterSpacing+'px';
+     else if(c.letterSpacing!==0)throw Error('Unsupported Canvas letter spacing');
+     ctx.fillStyle=color(c.color);ctx.fillText(c.text,c.x,c.y);
     }finally{ctx.restore();}
     continue;
    }

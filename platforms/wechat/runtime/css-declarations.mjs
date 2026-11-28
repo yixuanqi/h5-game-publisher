@@ -54,7 +54,7 @@ export function expandRuntimeDeclaration(prop,value,{paint=false}={}){
       return [...expandBox(prop,value),...(m[1]?[m[1]]:sides).flatMap(side=>[['border-'+side+'-style',st],['border-'+side+'-color',c]])];
     }
     if(['border-color','border-style'].includes(prop))return four(value).map((v,i)=>['border-'+sides[i]+'-'+prop.slice(7),v]);
-    if(/^border-(top|right|bottom|left)-(color|style)$/.test(prop)||['box-shadow','background-image','background-clip','background-origin','background-size','background-repeat','background-position','filter','backdrop-filter'].includes(prop))return [[prop,value]];
+    if(/^border-(top|right|bottom|left)-(color|style)$/.test(prop)||['appearance','text-shadow','font-style','font-kerning','text-decoration','direction','box-shadow','background-image','background-clip','background-origin','background-size','background-repeat','background-position','filter','backdrop-filter'].includes(prop))return [[prop,value]];
   }
   const box=expandBox(prop,value);
   if(box.length)return box;
