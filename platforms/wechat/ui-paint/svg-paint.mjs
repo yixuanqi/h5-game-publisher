@@ -81,7 +81,27 @@ function gradient(e){
  if(stops.length<2||stops.length>64)throw Error('Invalid SVG gradient stops');
  return {cx,cy,r,stops};
 }
-export function buildSvgPaintCommand(root,rect){
+// CSS drop-shadow blur is Gaussian standard deviation, unlike box-shadow.
+export function parseSvgFilter(value='none'){
+ if(value==='none')return null;
+ const m=String(value).trim().match(/^drop-shadow\(([\s\S]*)\)$/);
+ if(!m)throw Error('Unsupported SVG filter '+value);
+ const parts=[];let depth=0,start=0;
+ for(let i=0;i<m[1].length;i++){
+  const ch=m[1][i];if(ch==='(')depth++;if(ch===')')depth--;
+  if(depth<0)throw Error('Invalid SVG filter');
+  if(!depth&&/\s/.test(ch)){const v=m[1].slice(start,i).trim();if(v)parts.push(v);start=i+1;}
+ }
+ if(depth)throw Error('Invalid SVG filter');
+ const tail=m[1].slice(start).trim();if(tail)parts.push(tail);
+ const lengths=[],colors=[];
+ for(const v of parts){if(/^(?:0|[+-]?(?:\d+(?:\.\d*)?|\.\d+)px)$/.test(v))lengths.push(parseFloat(v));else colors.push(v);}
+ if(lengths.length<2||lengths.length>3||colors.length!==1)throw Error('Unsupported SVG drop-shadow');
+ const [dx,dy,sigma=0]=lengths;
+ if(!lengths.every(v=>Number.isFinite(v)&&Math.abs(v)<=128)||sigma<0)throw Error('Invalid SVG drop-shadow length');
+ return {dx,dy,sigma,color:rgba(colors[0])};
+}
+export function buildSvgPaintCommand(root,rect,{filter='none'}={}){
  if(tag(root)!=='svg'||![rect?.x,rect?.y,rect?.width,rect?.height].every(finite)||rect.width<=0||rect.height<=0)throw Error('Invalid SVG viewport');
  attrs(root,['class','id','xmlns','viewbox','preserveaspectratio','width','height','aria-hidden']);
  const view=String(get(root,'viewBox','')).trim().split(/[\s,]+/).map(num);
@@ -114,9 +134,10 @@ export function buildSvgPaintCommand(root,rect){
   if(opacity<1&&fill&&stroke&&width>0)throw Error('Unsupported SVG shape group opacity');
   shapes.push({path,fill,stroke,width,dash:dash.every(v=>v===0)?[]:dash,rule,cap,join,opacity});
  }
- return {op:'svg',rect:{...rect},matrix:[sx,0,0,sy,x-vx*sx,y-vy*sy],shapes};
+ const effect=parseSvgFilter(filter);
+ return {op:'svg',rect:{...rect},matrix:[sx,0,0,sy,x-vx*sx,y-vy*sy],shapes,...(effect?{filter:effect}:{})};
 }
-export function replaySvgPaint(ctx,c){
+function replayVector(ctx,c){
  if(c?.op!=='svg'||!c.rect||!['x','y','width','height'].every(k=>finite(c.rect[k]))||c.rect.width<=0||c.rect.height<=0||!Array.isArray(c.matrix)||c.matrix.length!==6||!c.matrix.every(finite)||!Array.isArray(c.shapes)||c.shapes.length>256)throw Error('Invalid SVG display list');
  ctx.save();
  try{
@@ -152,4 +173,60 @@ export function replaySvgPaint(ctx,c){
    }finally{ctx.restore();}
   }
  }finally{ctx.restore();}
+}
+
+// Separable normalized Gaussian with transparent zero extension, no browser
+// filter or pixel oracle. Work and allocation limits are explicit.
+export function blurAlpha(alpha,w,h,sigma){
+ if(!Number.isInteger(w)||!Number.isInteger(h)||w<=0||h<=0||w*h>1048576||alpha.length!==w*h||!finite(sigma)||sigma<0||sigma>128)throw Error('Invalid SVG blur buffer');
+ if(sigma===0)return Float32Array.from(alpha);
+ const radius=Math.ceil(3*sigma),k=new Float64Array(2*radius+1);
+ if(w*h*k.length*2>120000000)throw Error('SVG blur work budget exceeded');
+ let sum=0;
+ for(let j=-radius;j<=radius;j++){const v=Math.exp(-j*j/(2*sigma*sigma));k[j+radius]=v;sum+=v;}
+ for(let j=0;j<k.length;j++)k[j]/=sum;
+ const tmp=new Float32Array(w*h),out=new Float32Array(w*h);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  let v=0;for(let j=Math.max(-radius,-x);j<=Math.min(radius,w-1-x);j++)v+=alpha[y*w+x+j]*k[j+radius];
+  tmp[y*w+x]=v;
+ }
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  let v=0;for(let j=Math.max(-radius,-y);j<=Math.min(radius,h-1-y);j++)v+=tmp[(y+j)*w+x]*k[j+radius];
+  out[y*w+x]=v;
+ }
+ return out;
+}
+export function replaySvgPaint(ctx,c,{createSurface}={}){
+ if(!c?.filter)return replayVector(ctx,c);
+ const r=c.rect,f=c.filter;
+ if(!r||!['x','y','width','height'].every(k=>finite(r[k]))||r.width<=0||r.height<=0||
+    ![f.dx,f.dy,f.sigma].every(v=>finite(v)&&Math.abs(v)<=128)||f.sigma<0||typeof createSurface!=='function')throw Error('Unsupported SVG filter surface');
+ const m=ctx.getTransform?.();
+ // Raster in the untransformed CSS pixel grid. Initially only translations
+ // at DPR1; scaling and rotated filters require a device-aware raster ABI.
+ if(!m||Math.abs(m.a-1)>1e-8||Math.abs(m.d-1)>1e-8||Math.abs(m.b)>1e-8||Math.abs(m.c)>1e-8||!finite(m.e)||!finite(m.f))throw Error('Unsupported SVG filter transform');
+ const pad=Math.ceil(3*f.sigma+Math.max(Math.abs(f.dx),Math.abs(f.dy)))+2;
+ const x=Math.floor(r.x+m.e)-pad,y=Math.floor(r.y+m.f)-pad;
+ const w=Math.ceil(r.x+r.width+m.e)+pad-x,h=Math.ceil(r.y+r.height+m.f)+pad-y;
+ if(w*h>1048576)throw Error('SVG filter pixel budget exceeded');
+ const alloc=()=>{
+  const surface=createSurface(w,h),g=surface?.getContext?.('2d');
+  if(!g||surface===ctx.canvas||surface.width!==w||surface.height!==h)throw Error('Invalid SVG filter surface');
+  g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,w,h);g.globalAlpha=1;g.globalCompositeOperation='source-over';return {surface,g};
+ };
+ const source=alloc(),shadow=alloc(),output=alloc();
+ if(new Set([source.surface,shadow.surface,output.surface]).size!==3)throw Error('SVG filter surfaces must be distinct');
+ source.g.setTransform(1,0,0,1,m.e-x,m.f-y);
+ replayVector(source.g,c);
+ const pixels=source.g.getImageData(0,0,w,h).data,alpha=new Float32Array(w*h);
+ for(let i=0;i<alpha.length;i++)alpha[i]=pixels[i*4+3];
+ const blurred=blurAlpha(alpha,w,h,f.sigma);
+ const [red,green,blue,a]=rgba(f.color).slice(5,-1).split(',').map(Number);
+ const tint=shadow.g.createImageData(w,h);
+ for(let i=0;i<blurred.length;i++){const j=i*4;tint.data[j]=red;tint.data[j+1]=green;tint.data[j+2]=blue;tint.data[j+3]=blurred[i]*a;}
+ shadow.g.putImageData(tint,0,0);
+ output.g.drawImage(shadow.surface,f.dx,f.dy);output.g.drawImage(source.surface,0,0);
+ // Composite once under the caller's clip and alpha, including glow beyond
+ // the SVG viewport. The source SVG itself still has its normal viewport clip.
+ ctx.save();try{ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(output.surface,x,y);}finally{ctx.restore();}
 }

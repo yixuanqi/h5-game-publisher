@@ -1,7 +1,7 @@
 // V0.5.4d1 bounded, serializable box paint list. No browser box reads.
 // All unsupported paint effects are rejected rather than silently discarded.
 const finite=n=>Number.isFinite(n)&&Math.abs(n)<=1e6;
-const paintProps=new Set('background background-color border-radius overflow-x overflow-y opacity z-index transform transform-origin visibility appearance box-shadow border-top-color border-right-color border-bottom-color border-left-color border-top-style border-right-style border-bottom-style border-left-style'.split(' '));
+const paintProps=new Set('background background-color border-radius overflow-x overflow-y opacity z-index transform transform-origin visibility appearance filter box-shadow border-top-color border-right-color border-bottom-color border-left-color border-top-style border-right-style border-bottom-style border-left-style'.split(' '));
 function color(v){
  v=String(v).trim().toLowerCase();
  if(v==='transparent')return 'rgba(0,0,0,0)';
@@ -282,6 +282,7 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
      (button&&(!hasText||typeof textRunOf!=='function'||s.appearance!=='none'||!['block','inline-block'].includes(layout.display))))throw Error('Unsupported replaced or control paint');
   if(hasText&&typeof textRunOf!=='function')throw Error('Unsupported text paint');
   if(s.appearance!==undefined&&s.appearance!=='none')throw Error('Unsupported native appearance');
+  if(s.filter!==undefined&&s.filter!=='none'&&!svg)throw Error('Unsupported non-SVG filter');
   for(const k of Object.keys(s))if(!paintProps.has(k))throw Error('Unsupported paint property '+k);
   if(s.visibility!==undefined&&s.visibility!=='visible')throw Error('Unsupported paint visibility');
   if(!stacking&&(s.opacity!==undefined&&s.opacity!=='1'||s['z-index']!==undefined&&s['z-index']!=='auto'||s.transform!==undefined&&s.transform!=='none'||s['transform-origin']!==undefined||layout.position&&layout.position!=='static'||layout.order!==undefined&&layout.order!=='0'))throw Error('Unsupported paint stacking or positioning');
@@ -326,7 +327,8 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
   }
   if(svg){
    if(hasText||border.widths.some(Boolean)||round||Object.keys(layout).some(k=>/^padding-/.test(k)&&!['0','0px'].includes(layout[k])))throw Error('Unsupported SVG outer box decoration');
-   const cmd=svgCommandOf(n.element,r);
+   if(s.filter&&s.filter!=='none'&&(bg!==undefined||s['box-shadow']&&s['box-shadow']!=='none'||ox!=='visible'))throw Error('Unsupported filtered SVG outer decoration');
+   const cmd=svgCommandOf(n.element,r,{filter:s.filter??'none'});
    if(cmd?.op!=='svg')throw Error('Invalid SVG command');
    commands.push(cmd);
   }
@@ -421,7 +423,7 @@ export function replayBoxPaint(ctx,list,{createSurface,replaySvg}={}){
    }
    if(c.op==='svg'){
     if(typeof replaySvg!=='function')throw Error('Unsupported SVG replay adapter');
-    replaySvg(ctx,c);continue;
+    replaySvg(ctx,c,{createSurface});continue;
    }
    if(c.op==='text'){
     if(typeof c.text!=='string'||!c.text||c.text.length>4096||typeof c.font!=='string'||!c.font.trim()||typeof c.lang!=='string'||!/^[A-Za-z0-9-]{0,64}$/.test(c.lang)||![c.x,c.y,c.letterSpacing].every(finite)||Math.abs(c.letterSpacing)>512)throw Error('Invalid text paint command');
