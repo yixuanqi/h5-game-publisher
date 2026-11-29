@@ -1,4 +1,4 @@
-name: Taffy DOM layout V0.5.4d6b motion frame composition
+name: Taffy DOM layout V0.5.4d7a complete title visual integration gate
 on:
   push:
     branches: ['experiment/v054b-dom-layout']
@@ -61,6 +61,8 @@ jobs:
         if: ${{ !cancelled() && (steps.svg_paint.outcome == 'success' || steps.svg_paint.outcome == 'failure') }}
       - run: node platforms/wechat/ui-paint/chromium-motion-frame-probe.mjs upstream .work/taffy-abi-054a/wx-project/taffy-layout.wasm .work/taffy-abi-054a/motion-frame
         if: ${{ !cancelled() && (steps.svg_paint.outcome == 'success' || steps.svg_paint.outcome == 'failure') }}
+      - run: node platforms/wechat/ui-paint/original-title-visual-audit.mjs upstream .work/taffy-abi-054a/wx-project/taffy-layout.wasm .work/taffy-abi-054a/original-title-visual
+        if: ${{ !cancelled() && (steps.svg_paint.outcome == 'success' || steps.svg_paint.outcome == 'failure') }}
       - run: node platforms/wechat/ui-paint/chromium-svg-filter-probe.mjs upstream .work/taffy-abi-054a/wx-project/taffy-layout.wasm .work/taffy-abi-054a/svg-filter
         if: ${{ !cancelled() && (steps.svg_paint.outcome == 'success' || steps.svg_paint.outcome == 'failure') }}
       - run: node platforms/wechat/ui-paint/chromium-text-paint-probe.mjs .work/taffy-abi-054a/wx-project/taffy-layout.wasm .work/taffy-abi-054a/text-paint
@@ -100,6 +102,7 @@ jobs:
             .work/taffy-abi-054a/svg-filter/
             .work/taffy-abi-054a/generated-motion.json
             .work/taffy-abi-054a/motion-frame/
+            .work/taffy-abi-054a/original-title-visual/
             .work/taffy-abi-054a/text-shadow-grayscale/
             .work/taffy-abi-054a/text-paint-grayscale/
           if-no-files-found: warn

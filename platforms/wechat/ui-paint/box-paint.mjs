@@ -273,6 +273,7 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
   const commands=[];
   if(depth>128||seen.size>=8192||!n?.element||seen.has(n.element)||!Array.isArray(n.children??[]))throw Error('Invalid paint tree');
   seen.add(n.element);
+  try{
   const layout=n.style??{},s=n.paintStyle??{};
   if(layout.display==='none')return;
   const hasText=Array.from(n.element.childNodes??[]).some(x=>x.nodeType===3&&/[^\t\n\f\r ]/.test(String(x.textContent??'')));
@@ -382,6 +383,7 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
    const matrix=transformMatrix(s.transform,r,s['transform-origin']);
    target.push({op:'group',opacity:meta.opacity,matrix,commands});
   }else target.push(...commands);
+  }catch(e){if(!e.paintElement){e.paintElement=n.element;}throw e;}
  }
  visit(tree,0,commands);
  return {schema:1,commands};

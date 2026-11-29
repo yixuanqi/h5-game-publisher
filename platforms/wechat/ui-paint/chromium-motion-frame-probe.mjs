@@ -26,9 +26,9 @@ try{
  const rules=postcss.parse(cssSource),authored=[];
  const selectors=new Set(['.title-crest-wrap','#title-screen.title-revealed .title-crest-wrap','.title-crest-svg','.title-menu-btn::before','.title-menu-btn.gp-focus::before']);
  for(const n of rules.nodes){
-  if(n.type==='rule'&&selectors.has(n.selector)){
-   const copy=n.clone();
-   if(n.selector==='.title-crest-svg')copy.walkDecls(d=>{if(d.prop!=='animation')d.remove();});
+  if(n.type==='rule'&&n.selectors.some(s=>selectors.has(s))){
+   const copy=n.clone();copy.selectors=n.selectors.filter(s=>selectors.has(s));
+   if(copy.selectors.includes('.title-crest-svg'))copy.walkDecls(d=>{if(d.prop!=='animation')d.remove();});
    authored.push(copy.toString());
   }
   if(n.type==='atrule'&&n.name==='keyframes'&&n.params==='titleCrestFloat')authored.push(n.toString());
