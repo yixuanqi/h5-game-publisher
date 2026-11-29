@@ -8,20 +8,20 @@ import {chromium} from 'playwright';
 import {parseHTML} from 'linkedom/worker';
 import {compileRuntimeCssPlan} from '../original-entry/css-plan-build.mjs';
 import {resolvePlanStyle} from '../runtime/css-plan-runtime.mjs';
-import {createLayoutSnapshot} from './dom-layout.mjs';
-import {directTextRun,textDescriptor} from './text-metrics.mjs';
-import {measureIsolatedTypography} from './isolated-font-provider.mjs';
+import {createLayoutSnapshot} from '../ui-layout/dom-layout.mjs';
+import {directTextRun,textDescriptor} from '../ui-layout/text-metrics.mjs';
+import {measureIsolatedTypography} from '../ui-layout/isolated-font-provider.mjs';
 import {PNG} from 'pngjs';
 import {buildBoxPaintList} from '../ui-paint/box-paint.mjs';
 import {buildSvgPaintCommand} from '../ui-paint/svg-paint.mjs';
 import {resolveGeneratedContent} from '../runtime/generated-motion.mjs';
 import {generatedTextCommand} from '../ui-paint/generated-paint.mjs';
-import {collectElementPaths,compareRectangles,elementIdentity,assertStaticTitleGeometry} from './title-audit-utils.mjs';
-const {loadTaffy}=createRequire(import.meta.url)('./taffy-runtime.cjs');
+import {collectElementPaths,compareRectangles,elementIdentity,assertStaticTitleGeometry} from '../ui-layout/title-audit-utils.mjs';
+const {loadTaffy}=createRequire(import.meta.url)('../ui-layout/taffy-runtime.cjs');
 const [checkout,wasm,dir]=process.argv.slice(2);fs.mkdirSync(dir,{recursive:true});const out=path.join(dir,'report.json');
 const pin='cdb508594cc610733f248ec5d4123a3b9d954981';
 const git=(...args)=>{const r=spawnSync('git',args,{cwd:checkout,encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout.trim();};
-const report={stage:'V0.5.4d7a',scope:'complete original static title overlay over authored game-root background, scripts disabled',sourceSha:pin,host:'fail',staticGeometryParity:false,fullTitleVisualParity:false,wx:'not-run',releaseReady:false,results:[]};
+const report={stage:'V0.5.4d7a-repair1',scope:'complete original static title overlay over authored game-root background, scripts disabled',sourceSha:pin,host:'fail',staticGeometryParity:false,fullTitleVisualParity:false,wx:'not-run',releaseReady:false,results:[]};
 let browser,server;
 try{
  assert.equal(git('rev-parse','HEAD'),pin);
@@ -30,7 +30,7 @@ try{
  const html=fs.readFileSync(path.join(source,'index.html'),'utf8');
  const css=fs.readFileSync(path.join(source,'styles.css'),'utf8');
  const plan=compileRuntimeCssPlan(css),paintPlan=compileRuntimeCssPlan(css,{paint:true,effects:true});
- const boxCode=fs.readFileSync(new URL('../ui-paint/box-paint.mjs',import.meta.url),'utf8'),svgCode=fs.readFileSync(new URL('../ui-paint/svg-paint.mjs',import.meta.url),'utf8');
+ const boxCode=fs.readFileSync(new URL('./box-paint.mjs',import.meta.url),'utf8'),svgCode=fs.readFileSync(new URL('./svg-paint.mjs',import.meta.url),'utf8');
  const backend=await loadTaffy({mode:'host',bytes:fs.readFileSync(wasm)});
  report.deferredPseudoRules=plan.deferredPseudoRules.map(r=>r.selector);
  // Serve original source bytes. Disable scripts to select the authored static
@@ -245,18 +245,7 @@ try{
   }
   await ctx.close();
  }
- // Evidence collection and static geometry acceptance are distinct from full
- // visual/runtime parity. A geometry mismatch now fails CI, no exceptions.
- report.diagnostic='pass';
- assertStaticTitleGeometry(report.results);
- report.staticGeometryParity=true;
- report.fullTitleParity=report.staticGeometryParity&&report.results.every(r=>r.issues.length===0);
-}catch(e){report.error=String(e.stack||e);throw e;}
-finally{
- try{assert.equal(git('status','--porcelain','--untracked-files=all'),'');report.sourceIntegrity='pass';}
- catch(e){report.sourceIntegrity='fail';report.diagnostic='fail';report.sourceError=String(e);throw e;}
- finally{if(browser)await browser.close();if(server)await new Promise(ok=>server.close(ok));fs.writeFileSync(out,JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({stage:report.stage,diagnostic:report.diagnostic,fullTitleParity:report.fullTitleParity,staticGeometryParity:report.staticGeometryParity,fontProvider:report.fontProvider,nativeFontParity:report.nativeFontParity,sourceIntegrity:report.sourceIntegrity,results:report.results.map(r=>({viewport:r.viewport,nodeCount:r.nodeCount,issues:r.issues.length,attempt:r.attempt.status,error:r.attempt.error,measuredTextRuns:r.textEvidence.measured.length,usedTextRuns:r.textEvidence.used.length,geometryDifferences:r.attempt.differences?.length??null,textMetrics:r.textEvidence.measured,maxDeltaPx:r.attempt.maxDeltaPx??null,topDifferences:r.attempt.differences?.slice().sort((a,b)=>(b.delta??0)-(a.delta??0)).slice(0,12),splitTextRuns:r.issues.filter(i=>i.kind==='text-measurement-required'&&i.textNodeCount>1&&i.logicalRun).map(i=>({path:i.path,textNodeCount:i.textNodeCount})),issueKinds:Object.fromEntries([...new Set(r.issues.map(i=>i.kind))].map(k=>[k,r.issues.filter(i=>i.kind===k).length])),issueProperties:[...new Set(r.issues.flatMap(i=>i.properties??[]))]}))}));}
-} assertStaticTitleGeometry(report.results);report.staticGeometryParity=true;
+ assertStaticTitleGeometry(report.results);report.staticGeometryParity=true;
  report.fullTitleVisualParity=report.results.length===2&&report.results.every(r=>r.paint?.pass&&r.paintBlockers.length===0);
  assert.ok(report.fullTitleVisualParity,'Complete title visual gate not satisfied; see report for exact blockers');
  report.host='pass';

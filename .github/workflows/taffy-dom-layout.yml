@@ -16,6 +16,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Preflight all WeChat JS modules and tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' file; do
+            node --check "$file"
+          done < <(find platforms/wechat tests -type f \( -name '*.mjs' -o -name '*.cjs' -o -name '*.js' \) -print0)
       - run: node --test tests/wechat-taffy-wx-gate.test.mjs tests/wechat-taffy-abi.test.mjs tests/wechat-dom-layout-054b.test.mjs tests/wechat-layout-054c1.test.mjs tests/wechat-layout-054c2.test.mjs tests/wechat-title-audit-054c3.test.mjs tests/wechat-fixed-layout-054c3.test.mjs tests/wechat-single-line-054c3.test.mjs tests/wechat-svg-geometry-054c3.test.mjs tests/wechat-font-line-metrics-054c3.test.mjs tests/wechat-title-geometry-gate-054c3.test.mjs tests/wechat-box-paint-054d1.test.mjs tests/wechat-gradient-border-054d2.test.mjs tests/wechat-radial-shadow-054d2.test.mjs tests/wechat-stacking-054d3.test.mjs tests/wechat-cross-stacking-054d3.test.mjs tests/wechat-text-paint-054d4.test.mjs tests/wechat-text-shadow-054d4.test.mjs tests/wechat-svg-paint-054d5.test.mjs tests/wechat-svg-filter-054d5.test.mjs tests/wechat-generated-motion-054d6.test.mjs tests/wechat-motion-frame-054d6.test.mjs
       - run: |
           rustup toolchain install 1.92.0 --profile minimal
