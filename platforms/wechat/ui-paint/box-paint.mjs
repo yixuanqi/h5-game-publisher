@@ -10,6 +10,44 @@ function color(v){
  if(m&&m.slice(2,5).every(s=>Number(s)<=255)&&((m[1]==='rgb'&&m[5]===undefined)||(m[1]==='rgba'&&m[5]&&Number(m[5])<=1)))return v;
  throw Error('Unsupported paint color '+v);
 }
+// CSS legacy-sRGB gradients interpolate premultiplied RGBA; Canvas
+// gradient implementations can interpolate straight RGBA instead. Preserve
+// exact authored stops and insert bounded intermediate samples of the CSS
+// curve only when both RGB and alpha change. Opaque and constant-RGB
+// gradients retain their original native paths.
+function rgbaComponents(value){
+ const v=color(value);
+ if(v.startsWith('#')){
+  let h=v.slice(1);if(h.length===3||h.length===4)h=[...h].map(c=>c+c).join('');
+  return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16),h.length===8?parseInt(h.slice(6,8),16)/255:1];
+ }
+ const a=v.match(/[\d.]+/g).map(Number);
+ return [a[0],a[1],a[2],a.length===4?a[3]:1];
+}
+export function premultipliedGradientStops(stops){
+ if(!Array.isArray(stops)||stops.length<2||stops.length>64)throw Error('Invalid gradient stops');
+ const rgba=stops.map((s,i)=>{
+  if(!finite(s.offset)||s.offset<0||s.offset>1||i&&s.offset<stops[i-1].offset)throw Error('Invalid gradient offset');
+  return rgbaComponents(s.color);
+ });
+ const out=[];
+ for(let i=0;i<stops.length-1;i++){
+  const a=rgba[i],b=rgba[i+1],lo=stops[i].offset,hi=stops[i+1].offset;
+  out.push({offset:lo,color:color(stops[i].color)});
+  if(hi===lo||a[3]===b[3]||a.slice(0,3).every((v,k)=>v===b[k]))continue;
+  for(let j=1;j<64;j++){
+   const t=j/64,alpha=a[3]*(1-t)+b[3]*t;
+   const rgb=a.slice(0,3).map((x,k)=>alpha?Math.max(0,Math.min(255,(x*a[3]*(1-t)+b[k]*b[3]*t)/alpha)):0);
+   out.push({offset:lo+(hi-lo)*t,color:'rgba('+rgb.join(',')+','+alpha+')'});
+  }
+ }
+ out.push({offset:stops.at(-1).offset,color:color(stops.at(-1).color)});
+ return out;
+}
+function opaqueBackgroundLayer(c){
+ if(c.op==='fill')return rgbaComponents(c.color)[3]===1;
+ return c.gradient.stops.every(s=>rgbaComponents(s.color)[3]===1);
+}
 // CSS angle convention: 0deg points up, 90deg right. CSS gradient line
 // spans the projection of the entire padding box onto that direction.
 function splitLayers(value,space=false){
@@ -333,13 +371,18 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
   if(r.width&&r.height){
    for(const shadow of outerShadows(s['box-shadow'],r,round).reverse())commands.push({op:'shadow',rect:r,radius:round,shadow});
    if(bg!==undefined){
-    const layers=splitLayers(bg);
+    const layers=splitLayers(bg),backgroundCommands=[];
     for(let i=layers.length-1;i>=0;i--){
      const v=layers[i];
-     if(v.startsWith('linear-gradient('))commands.push({op:'gradient',rect:r,radius:round,gradient:linearGradient(v,border.inner)});
-     else if(v.startsWith('radial-gradient('))commands.push({op:'radial',rect:r,radius:round,gradient:radialGradient(v,border.inner)});
-     else{if(i!==layers.length-1)throw Error('Unsupported background color layer');commands.push({op:'fill',rect:r,radius:round,color:color(v)});}
+     if(v.startsWith('linear-gradient('))backgroundCommands.push({op:'gradient',rect:r,radius:round,gradient:linearGradient(v,border.inner)});
+     else if(v.startsWith('radial-gradient('))backgroundCommands.push({op:'radial',rect:r,radius:round,gradient:radialGradient(v,border.inner)});
+     else{if(i!==layers.length-1)throw Error('Unsupported background color layer');backgroundCommands.push({op:'fill',rect:r,radius:round,color:color(v)});}
     }
+    // Composite translucent layered backgrounds before blending them onto
+    // the parent. An opaque rectangular bottom layer already isolates them.
+    if(backgroundCommands.length>1&&(round!==0||!opaqueBackgroundLayer(backgroundCommands[0])))
+     commands.push({op:'group',opacity:1,matrix:identity(),isolate:true,commands:backgroundCommands});
+    else commands.push(...backgroundCommands);
    }
   }
   if(border.widths.some(Boolean)){
@@ -445,7 +488,8 @@ export function replayBoxPaint(ctx,list,{createSurface,replaySvg}={}){
     ctx.save();
     try{
      ctx.transform(...c.matrix);
-     if(c.opacity===1)run(ctx,c.commands,groupDepth+1);
+     if(c.isolate!==undefined&&typeof c.isolate!=='boolean')throw Error('Invalid isolated paint group');
+     if(c.opacity===1&&!c.isolate)run(ctx,c.commands,groupDepth+1);
      else{
       const w=ctx.canvas?.width,h=ctx.canvas?.height,pixels=w*h;
       if(typeof createSurface!=='function'||!Number.isInteger(w)||!Number.isInteger(h)||w<=0||h<=0||pixels>4194304||livePixels+pixels>16777216)throw Error('Unsupported opacity surface allocation');
@@ -518,7 +562,7 @@ export function replayBoxPaint(ctx,list,{createSurface,replaySvg}={}){
     const g=c.gradient;
     if(!g||![g.x0,g.y0,g.x1,g.y1].every(finite)||!Array.isArray(g.stops)||g.stops.length<2||g.stops.length>64)throw Error('Invalid gradient command');
     const brush=ctx.createLinearGradient(g.x0,g.y0,g.x1,g.y1);
-    let last=-1;for(const s of g.stops){if(!finite(s.offset)||s.offset<0||s.offset>1||s.offset<last)throw Error('Invalid gradient offset');brush.addColorStop(s.offset,color(s.color));last=s.offset;}
+    for(const s of premultipliedGradientStops(g.stops))brush.addColorStop(s.offset,s.color);
     path(ctx,r,c.radius);ctx.fillStyle=brush;ctx.fill();
    }else if(c.op==='radial'){
     const g=c.gradient;
@@ -529,7 +573,7 @@ export function replayBoxPaint(ctx,list,{createSurface,replaySvg}={}){
      // gradient is painted in the scaled unit-circle coordinate system.
      path(ctx,r,c.radius);ctx.translate(g.cx,g.cy);ctx.scale(g.rx,g.ry);
      const brush=ctx.createRadialGradient(0,0,0,0,0,1);
-     let last=-1;for(const s of g.stops){if(!finite(s.offset)||s.offset<0||s.offset>1||s.offset<last)throw Error('Invalid gradient offset');brush.addColorStop(s.offset,color(s.color));last=s.offset;}
+     for(const s of premultipliedGradientStops(g.stops))brush.addColorStop(s.offset,s.color);
      ctx.fillStyle=brush;ctx.fill();
     }finally{ctx.restore();}
    }else if(c.op==='shadow'){
