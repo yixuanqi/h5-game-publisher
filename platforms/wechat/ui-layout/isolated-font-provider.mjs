@@ -43,7 +43,7 @@ export async function measureIsolatedTypography(context,descriptors,{includeBase
    const el=row.firstElementChild,r=el.getBoundingClientRect();
    let ink;
    if(c){
-    const d=requests[i];c.font=d.font;c.fontKerning=d.kerning??'auto';c.letterSpacing=d.letterSpacing+'px';
+    const d=requests[i];c.font=d.font;c.fontKerning=d.kerning==='none'?'none':'normal';c.letterSpacing=d.letterSpacing+'px';
     if('lang' in c)c.lang=d.lang||'inherit';
     const m=c.measureText(d.text);
     ink={canvasWidth:m.width,left:m.actualBoundingBoxLeft,right:m.actualBoundingBoxRight,ascent:m.actualBoundingBoxAscent,descent:m.actualBoundingBoxDescent};

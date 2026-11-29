@@ -522,7 +522,9 @@ export function replayBoxPaint(ctx,list,{createSurface,replaySvg}={}){
      ctx.font=c.font;ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.direction='ltr';
      if('lang' in ctx)ctx.lang=c.lang||'inherit';
      if(c.kerning!==undefined&&!['auto','normal','none'].includes(c.kerning))throw Error('Invalid text kerning');
-     if('fontKerning' in ctx)ctx.fontKerning=c.kerning??'auto';
+     // CSS text-rendering:auto in the supported Host profile applies font
+     // kerning even where Canvas auto disables it. Preserve explicit none.
+     if('fontKerning' in ctx)ctx.fontKerning=c.kerning==='none'?'none':'normal';
      else if(c.kerning&&c.kerning!=='auto')throw Error('Unsupported Canvas font kerning');
      if('letterSpacing' in ctx)ctx.letterSpacing=c.letterSpacing+'px';
      else if(c.letterSpacing!==0)throw Error('Unsupported Canvas letter spacing');

@@ -70,6 +70,8 @@ jobs:
         if: ${{ !cancelled() && (steps.svg_paint.outcome == 'success' || steps.svg_paint.outcome == 'failure') }}
       - run: node platforms/wechat/ui-paint/chromium-title-background-probe.mjs upstream .work/taffy-abi-054a/title-background
         if: ${{ !cancelled() && (steps.svg_paint.outcome == 'success' || steps.svg_paint.outcome == 'failure') }}
+      - run: node platforms/wechat/ui-paint/chromium-kerning-probe.mjs .work/taffy-abi-054a/kerning-paint
+        if: ${{ !cancelled() && (steps.svg_paint.outcome == 'success' || steps.svg_paint.outcome == 'failure') }}
       - run: node platforms/wechat/ui-paint/original-title-visual-audit.mjs upstream .work/taffy-abi-054a/wx-project/taffy-layout.wasm .work/taffy-abi-054a/original-title-visual
         if: ${{ !cancelled() && (steps.svg_paint.outcome == 'success' || steps.svg_paint.outcome == 'failure') }}
       - run: node platforms/wechat/ui-paint/chromium-svg-filter-probe.mjs upstream .work/taffy-abi-054a/wx-project/taffy-layout.wasm .work/taffy-abi-054a/svg-filter
@@ -113,6 +115,7 @@ jobs:
             .work/taffy-abi-054a/motion-frame/
             .work/taffy-abi-054a/original-title-visual/
             .work/taffy-abi-054a/title-background/
+            .work/taffy-abi-054a/kerning-paint/
             .work/taffy-abi-054a/text-shadow-grayscale/
             .work/taffy-abi-054a/text-paint-grayscale/
           if-no-files-found: warn

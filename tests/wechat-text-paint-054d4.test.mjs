@@ -33,3 +33,11 @@ test('Canvas replays complete shaped text run with spacing and restores state',(
  replayBoxPaint(ctx,list);assert.equal(depth,0);assert.deepEqual(calls,[[run.text,16,42,'alphabetic','1px']]);
  delete ctx.letterSpacing;assert.throws(()=>replayBoxPaint(ctx,list),/Unsupported Canvas letter spacing/);assert.equal(depth,0);
 });
+
+test('CSS auto kerning maps to normal Canvas kerning, preserving authored none and explicit normal',()=>{
+ const calls=[];let depth=0;
+ const ctx={save(){depth++},restore(){depth--},letterSpacing:'0px',fontKerning:'auto',fillText(){calls.push(this.fontKerning)}};
+ const cmd=build(leaf()).commands[0];
+ for(const kerning of [undefined,'auto','normal','none'])replayBoxPaint(ctx,{schema:1,commands:[{...cmd,kerning}]});
+ assert.deepEqual(calls,['normal','normal','normal','none']);assert.equal(depth,0);
+});
