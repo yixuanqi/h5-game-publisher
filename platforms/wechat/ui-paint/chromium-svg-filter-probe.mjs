@@ -12,7 +12,7 @@ import {resolvePlanStyle} from '../runtime/css-plan-runtime.mjs';
 import {buildSvgPaintCommand} from './svg-paint.mjs';
 const {loadTaffy}=createRequire(import.meta.url)('../ui-layout/taffy-runtime.cjs');
 const [upstream,wasm,out]=process.argv.slice(2);fs.mkdirSync(out,{recursive:true});
-const report={stage:'V0.5.4d5b',scope:'pinned original crest SVG with authored CSS drop-shadow, portable alpha mask, host',host:'fail',wx:'not-run',releaseReady:false,visualParity:false,results:[]};
+const report={stage:'V0.5.4d5b',scope:'pinned original crest SVG with authored CSS drop-shadow, standard Canvas shadow with software fallback, host',host:'fail',wx:'not-run',releaseReady:false,visualParity:false,results:[]};
 let browser;
 try{
  const original=fs.readFileSync(path.join(upstream,'docs/ashen-bell-vow/index.html'),'utf8');

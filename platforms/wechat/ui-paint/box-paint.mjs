@@ -265,8 +265,16 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
   for(const child of n.children??[]){
    if(child.style?.display==='none')continue;
    const s=child.paintStyle??{};
-   if(['absolute','fixed'].includes(child.style?.position)||s.transform&&s.transform!=='none'&&!/^translateY\\(0(?:px)?\\)$/.test(s.transform))return false;
-   if(!contains(rect,rectOf(snapshot,child.element))||!fitsStaticScroll(child,rect))return false;
+   if(['absolute','fixed'].includes(child.style?.position))return false;
+   const childRect=rectOf(snapshot,child.element);
+   // A settled CSS animation still has an authored transform, but its
+   // resolved affine matrix is identity. Test the actual matrix rather
+   // than matching one spelling of a zero transform.
+   if(s.transform&&s.transform!=='none'){
+    const m=transformMatrix(s.transform,childRect,s['transform-origin']);
+    if(m.some((v,i)=>Math.abs(v-identity()[i])>1e-9))return false;
+   }
+   if(!contains(rect,childRect)||!fitsStaticScroll(child,rect))return false;
   }
   return true;
  }

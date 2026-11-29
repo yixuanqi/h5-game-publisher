@@ -35,3 +35,24 @@ test('static auto overflow can be clipped only when all children fit',()=>{
  assert.ok(buildBoxPaintList(tree,snap,opts).commands.some(c=>c.op==='pushClip'&&c.rect.height===50));
  assert.throws(()=>buildBoxPaintList(tree,snapshot(new Map([[scroll.element,{x:0,y:0,width:100,height:50}]])),opts),/scrolling paint/);
 });
+
+// Layout rectangles captured from the actual failed title audit (both
+// viewport cases), not browser oracle coordinates. Reproduce nested nav,
+// settled transform, hidden save drawer and four authored menu rows.
+test('settled original title navigation fits its static scroll container at both measured sizes',()=>{
+ for(const [x,y,width] of [[453.6775245666504,120.5,339.6149597167969],[346.29289627075195,105.5,255.25588989257812]]){
+  const hidden=n({display:'none'}, {},[n({position:'absolute'})]);
+  const buttons=Array.from({length:4},()=>n({position:'relative'},{background:'#123'}));
+  const nav=n({display:'flex'},{opacity:'1',transform:'translateY(0)'},[hidden,...buttons]);
+  const scroll=n({display:'flex'},{'overflow-y':'auto'},[nav,n({display:'none'}, {},[n({position:'fixed'})])]);
+  const rect={x,y,width,height:156};
+  const pairs=new Map([[scroll.element,rect],[nav.element,rect],...buttons.map((b,i)=>[b.element,{x,y:y+i*40,width,height:36}])]);
+  const tree=root([scroll]);
+  const list=buildBoxPaintList(tree,snapshot(pairs),opts);
+  assert.ok(list.commands.some(c=>c.op==='pushClip'&&c.rect.height===156));
+  nav.paintStyle.transform='translateY(0px) scale(1)';
+  assert.ok(buildBoxPaintList(tree,snapshot(pairs),opts).commands.length);
+  nav.paintStyle.transform='translateY(1px)';
+  assert.throws(()=>buildBoxPaintList(tree,snapshot(pairs),opts),/scrolling paint/);
+ }
+});

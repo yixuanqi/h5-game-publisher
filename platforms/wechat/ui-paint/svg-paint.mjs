@@ -214,10 +214,24 @@ export function replaySvgPaint(ctx,c,{createSurface}={}){
   if(!g||surface===ctx.canvas||surface.width!==w||surface.height!==h)throw Error('Invalid SVG filter surface');
   g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,w,h);g.globalAlpha=1;g.globalCompositeOperation='source-over';return {surface,g};
  };
- const source=alloc(),shadow=alloc(),output=alloc();
- if(new Set([source.surface,shadow.surface,output.surface]).size!==3)throw Error('SVG filter surfaces must be distinct');
+ const source=alloc(),output=alloc();
+ if(source.surface===output.surface)throw Error('SVG filter surfaces must be distinct');
  source.g.setTransform(1,0,0,1,m.e-x,m.f-y);
  replayVector(source.g,c);
+ // Canvas shadowBlur is twice the standard deviation. Draw the complete
+ // alpha-bearing SVG layer once, including its shadow, into a transparent
+ // output surface. This uses standard 2D shadow APIs, never ctx.filter.
+ // Keep the software convolution for contexts that lack these capabilities.
+ const g=output.g;
+ if(typeof g.shadowBlur==='number'&&typeof g.shadowColor==='string'&&typeof g.shadowOffsetX==='number'&&typeof g.shadowOffsetY==='number'){
+  g.save();
+  try{
+   g.shadowColor=rgba(f.color);g.shadowBlur=2*f.sigma;g.shadowOffsetX=f.dx;g.shadowOffsetY=f.dy;
+   g.drawImage(source.surface,0,0);
+  }finally{g.restore();}
+ }else{
+ const shadow=alloc();
+ if(new Set([source.surface,shadow.surface,output.surface]).size!==3)throw Error('SVG filter surfaces must be distinct');
  const pixels=source.g.getImageData(0,0,w,h).data,alpha=new Float32Array(w*h);
  for(let i=0;i<alpha.length;i++)alpha[i]=pixels[i*4+3];
  const blurred=blurAlpha(alpha,w,h,f.sigma);
@@ -226,7 +240,8 @@ export function replaySvgPaint(ctx,c,{createSurface}={}){
  for(let i=0;i<blurred.length;i++){const j=i*4;tint.data[j]=red;tint.data[j+1]=green;tint.data[j+2]=blue;tint.data[j+3]=blurred[i]*a;}
  shadow.g.putImageData(tint,0,0);
  output.g.drawImage(shadow.surface,f.dx,f.dy);output.g.drawImage(source.surface,0,0);
+ }
  // Composite once under the caller's clip and alpha, including glow beyond
  // the SVG viewport. The source SVG itself still has its normal viewport clip.
- ctx.save();try{ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(output.surface,x,y);}finally{ctx.restore();}
+ ctx.save();try{ctx.setTransform(1,0,0,1,0,0);ctx.shadowColor='rgba(0,0,0,0)';ctx.shadowBlur=0;ctx.shadowOffsetX=0;ctx.shadowOffsetY=0;ctx.drawImage(output.surface,x,y);}finally{ctx.restore();}
 }

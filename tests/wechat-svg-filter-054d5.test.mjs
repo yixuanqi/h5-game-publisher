@@ -33,8 +33,19 @@ test('filtered replay rasterizes source once, composites glow plus source once, 
  const cmd=buildSvgPaintCommand(svg,r,{filter:'drop-shadow(0 0 2px #abc)'});
  replayBoxPaint(main,{schema:1,commands:[cmd]},{replaySvg:replaySvgPaint,createSurface});
  assert.equal(depth,0);assert.equal(n,3);assert.equal(log.filter(x=>x[1]==='fill').length,1);
- assert.deepEqual(log.filter(x=>x[1]==='draw').map(x=>x.slice(0,3)),[[3,'draw',2],[3,'draw',1],['main','draw',3]]);
+ assert.deepEqual(log.filter(x=>x[1]==='draw').map(x=>x.slice(0,3)),[[2,'draw',3],[2,'draw',1],['main','draw',2]]);
  assert.throws(()=>replaySvgPaint(main,cmd),/filter surface/);
  main.getTransform=()=>({a:2,b:0,c:0,d:2,e:0,f:0});
  assert.throws(()=>replaySvgPaint(main,cmd,{createSurface}),/filter transform/);assert.equal(depth,0);
+});
+
+test('standard canvas shadow composites the source and glow once; blur uses twice sigma',()=>{
+ let id=0,depth=0;const log=[];
+ const context=(canvas,label)=>({canvas,globalAlpha:1,shadowColor:'rgba(0,0,0,0)',shadowBlur:0,shadowOffsetX:0,shadowOffsetY:0,save(){depth++},restore(){depth--},setTransform(){},clearRect(){},beginPath(){},rect(){},clip(){},transform(){},ellipse(){},closePath(){},fill(){},getTransform(){return {a:1,b:0,c:0,d:1,e:0,f:0}},drawImage(surface,x,y){log.push([label,surface.id,x,y,this.shadowBlur,this.shadowColor,this.shadowOffsetX,this.shadowOffsetY])}});
+ const main=context({id:'main'},'main'),createSurface=(w,h)=>{const surface={id:++id,width:w,height:h};const g=context(surface,id);surface.getContext=()=>g;return surface;};
+ const c=buildSvgPaintCommand(svg,r,{filter:'drop-shadow(2px -3px 18px rgba(245,158,11,.28))'});
+ replaySvgPaint(main,c,{createSurface});
+ assert.equal(id,2);assert.equal(depth,0);
+ assert.deepEqual(log[0],[2,1,0,0,36,'rgba(245,158,11,0.28)',2,-3]);
+ assert.equal(log[1][0],'main');assert.equal(log[1][1],2);assert.equal(log[1][4],0);
 });
