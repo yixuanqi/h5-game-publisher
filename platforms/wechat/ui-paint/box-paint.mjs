@@ -114,7 +114,7 @@ export function outerShadows(value,r,round){
  });
 }
 const sides=['top','right','bottom','left'];
-function borderInfo(layout,s,r,round){
+function borderInfo(layout,s,r,round,authoredControls=false){
  const widths=sides.map(side=>{
   const v=String(layout['border-'+side+'-width']??'0');
   if(!/^(?:0|\d+(?:\.\d+)?px)$/.test(v))throw Error('Unsupported border width '+v);
@@ -130,8 +130,9 @@ function borderInfo(layout,s,r,round){
  const inner={x:r.x+l,y:r.y+t,width:r.width-l-right,height:r.height-t-b};
  if(inner.width<0||inner.height<0)throw Error('Unsupported collapsed border box');
  const uniform=widths.every(w=>w===t)&&colors.every(c=>c===colors[0]);
- if(round&&widths.some(Boolean)&&!uniform)throw Error('Unsupported nonuniform rounded border');
- return {widths,colors,inner,innerRadius:Math.min(Math.max(0,round-t),inner.width/2,inner.height/2),uniform};
+ const roundedBottom=!!(authoredControls&&round&&b>0&&!t&&!right&&!l&&b<=round&&inner.height>=round);
+ if(round&&widths.some(Boolean)&&!uniform&&!roundedBottom)throw Error('Unsupported nonuniform rounded border');
+ return {widths,colors,inner,roundedBottom,innerRadius:Math.min(Math.max(0,round-t),inner.width/2,inner.height/2),uniform};
 }
 function radius(v,r){
  v=String(v??'0').trim();if(v==='0')return 0;
@@ -215,7 +216,7 @@ export function textShadows(value,currentColor='#000'){
   return {dx,dy,blur,color:color(raw.toLowerCase()==='currentcolor'?currentColor:raw)};
  });
 }
-export function singleLineTextCommand(n,r,border,run){
+export function singleLineTextCommand(n,r,border,run,{authoredControl=false}={}){
  const style=n.textStyle??{},layout=n.style??{};
  const nodes=Array.from(n.element.childNodes??[]);
  if((n.children??[]).length||n.element.children?.length||nodes.some(x=>![3,8].includes(x.nodeType)))throw Error('Unsupported mixed text paint');
@@ -244,18 +245,31 @@ export function singleLineTextCommand(n,r,border,run){
  const w=border.inner.width-l-rr,h=border.inner.height-t-b;
  // d4a accepts one line in an auto-height content box. Do not invent
  // multiline wrapping, native button vertical centering, or overflow ellipsis.
- if(w<0||h<0||Math.abs(h-run.height)>0.5||run.width>w+0.5)throw Error('Unsupported text content box');
- const align=style['text-align']??'start';
+ if(w<0||h<0||(authoredControl? h+0.5<run.height:Math.abs(h-run.height)>0.5)||run.width>w+0.5)throw Error('Unsupported text content box');
+ const align=style['text-align']??(authoredControl?'center':'start');
  if(!['left','start','center','right','end'].includes(align))throw Error('Unsupported text alignment');
  const x=border.inner.x+l+(['right','end'].includes(align)?w-run.width:align==='center'?(w-run.width)/2:0);
- const y=border.inner.y+t+run.baseline;
+ const y=border.inner.y+t+run.baseline+(authoredControl?Math.max(0,h-run.height)/2:0);
  const fill=color(style.color??'#000'),shadows=textShadows(style['text-shadow'],fill);
  return {op:'text',text:run.text,font:run.font,lang:run.lang,letterSpacing:run.letterSpacing,x,y,color:fill,
   ...(run.kerning&&run.kerning!=='auto'?{kerning:run.kerning}:{}),...(shadows.length?{shadows}:{})};
 }
-export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=false,textRunOf,svgCommandOf,generatedCommandsOf}={}){
+export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=false,textRunOf,svgCommandOf,generatedCommandsOf,staticViewport}={}){
  if(crossAncestor&&!stacking)throw Error('Cross-ancestor paint requires stacking mode');
  const commands=[],seen=new Set();
+ const bounded=staticViewport!==undefined;
+ if(bounded&&(!crossAncestor||!['x','y','width','height'].every(k=>finite(staticViewport[k]))||staticViewport.width<=0||staticViewport.height<=0))throw Error('Invalid static paint viewport');
+ const sameRect=(a,b)=>['x','y','width','height'].every(k=>Math.abs(a[k]-b[k])<=1e-6);
+ const contains=(outer,inner)=>inner.x>=outer.x-0.05&&inner.y>=outer.y-0.05&&inner.x+inner.width<=outer.x+outer.width+0.05&&inner.y+inner.height<=outer.y+outer.height+0.05;
+ function fitsStaticScroll(n,rect){
+  for(const child of n.children??[]){
+   if(child.style?.display==='none')continue;
+   const s=child.paintStyle??{};
+   if(['absolute','fixed'].includes(child.style?.position)||s.transform&&s.transform!=='none'&&!/^translateY\\(0(?:px)?\\)$/.test(s.transform))return false;
+   if(!contains(rect,rectOf(snapshot,child.element))||!fitsStaticScroll(child,rect))return false;
+  }
+  return true;
+ }
  let sequence=0,fragmentBudget=0;
  // A fragment belongs to its nearest actual stacking context. Its original
  // ancestor clips travel with it, not with the sibling it is sorted beside.
@@ -278,9 +292,12 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
   if(layout.display==='none')return;
   const hasText=Array.from(n.element.childNodes??[]).some(x=>x.nodeType===3&&/[^\t\n\f\r ]/.test(String(x.textContent??'')));
   const button=n.element.localName==='button';
+  // Explicit author-painted buttons: no substitution of browser reference geometry.
+  const authoredControl=bounded&&button&&s.appearance===undefined&&s.background!==undefined&&s['border-bottom-style']!==undefined&&s['border-radius']!==undefined&&n.textStyle?.['font-family']!==undefined;
+  const controlDisplay=['block','inline-block'].includes(layout.display)||(authoredControl&&layout.display===undefined);
   const svg=n.element.namespaceURI==='http://www.w3.org/2000/svg'&&n.element.localName==='svg';
   if((n.element.namespaceURI==='http://www.w3.org/2000/svg'&&(!svg||typeof svgCommandOf!=='function'))||['img','canvas','video','input','textarea'].includes(n.element.localName)||
-     (button&&(!hasText||typeof textRunOf!=='function'||s.appearance!=='none'||!['block','inline-block'].includes(layout.display))))throw Error('Unsupported replaced or control paint');
+     (button&&(!hasText||typeof textRunOf!=='function'||(s.appearance!=='none'&&!authoredControl)||!controlDisplay)))throw Error('Unsupported replaced or control paint');
   if(hasText&&typeof textRunOf!=='function')throw Error('Unsupported text paint');
   if(s.appearance!==undefined&&s.appearance!=='none')throw Error('Unsupported native appearance');
   if(s.filter!==undefined&&s.filter!=='none'&&!svg)throw Error('Unsupported non-SVG filter');
@@ -288,14 +305,22 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
   if(s.visibility!==undefined&&s.visibility!=='visible')throw Error('Unsupported paint visibility');
   if(!stacking&&(s.opacity!==undefined&&s.opacity!=='1'||s['z-index']!==undefined&&s['z-index']!=='auto'||s.transform!==undefined&&s.transform!=='none'||s['transform-origin']!==undefined||layout.position&&layout.position!=='static'||layout.order!==undefined&&layout.order!=='0'))throw Error('Unsupported paint stacking or positioning');
   const meta=stacking?stackMeta(n,parent):null;
-  if(stacking&&meta.position==='fixed'&&(ancestor.transformed||ancestor.clipped))throw Error('Unsupported fixed paint containing block or clip');
+  if(stacking&&meta.position==='fixed'&&(ancestor.transformed||ancestor.clipped)){
+   // A direct fixed child of an untransformed, viewport-sized root can
+   // retain the root clip only when that clip is exactly the viewport.
+   if(!(bounded&&depth===1&&parent===tree&&!ancestor.transformed&&!n.fixedAncestorOutsideTree&&ancestor.viewportClip===true&&sameRect(rectOf(snapshot,n.element),staticViewport)))throw Error('Unsupported fixed paint containing block or clip');
+  }
   if(stacking&&meta.position==='absolute'&&parent&&(!parent.style?.position||parent.style.position==='static'))throw Error('Unsupported absolute paint containing block');
   if(stacking&&(ancestor.transformed||meta.transformed)&&s['box-shadow']&&s['box-shadow']!=='none')throw Error('Unsupported transformed box shadow');
-  const ox=s['overflow-x']??'visible',oy=s['overflow-y']??'visible';
-  if(ox!==oy||!['visible','hidden'].includes(ox))throw Error('Unsupported overflow paint');
+  let ox=s['overflow-x']??'visible',oy=s['overflow-y']??'visible';
   if(s.background!==undefined&&s['background-color']!==undefined)throw Error('Ambiguous background cascade');
   const r=rectOf(snapshot,n.element),round=radius(s['border-radius'],r);
-  const border=borderInfo(layout,s,r,round);
+  const border=borderInfo(layout,s,r,round,bounded);
+  if(bounded&&[ox,oy].includes('auto')&&['auto','visible','hidden'].includes(ox)&&['auto','visible','hidden'].includes(oy)){
+   if(!fitsStaticScroll(n,border.inner))throw Error('Unsupported scrolling paint');
+   ox=oy='hidden';
+  }
+  if(ox!==oy||!['visible','hidden'].includes(ox))throw Error('Unsupported overflow paint');
   const bg=s.background??s['background-color'];
   if(r.width&&r.height){
    for(const shadow of outerShadows(s['box-shadow'],r,round).reverse())commands.push({op:'shadow',rect:r,radius:round,shadow});
@@ -311,6 +336,7 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
   }
   if(border.widths.some(Boolean)){
    if(border.uniform)commands.push({op:'ring',rect:r,radius:round,inner:border.inner,innerRadius:border.innerRadius,color:border.colors[0]});
+   else if(border.roundedBottom)commands.push({op:'bottomRing',rect:r,radius:round,inner:border.inner,color:border.colors[2]});
    else{
     // Only nonoverlapping single-side borders or identical colors are safe.
     const active=border.colors.filter(c=>c!==null);
@@ -321,7 +347,7 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
    }
   }
   if(hasText){
-   const cmd=singleLineTextCommand(n,r,border,textRunOf(n.element));
+   const cmd=singleLineTextCommand(n,r,border,textRunOf(n.element),{authoredControl});
    if(ox==='hidden')commands.push({op:'pushClip',rect:border.inner,radius:border.innerRadius});
    commands.push(cmd);
    if(ox==='hidden')commands.push({op:'popClip'});
@@ -344,7 +370,7 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
   const kids=svg?[]:(n.children??[]);
   if(crossAncestor){
    const clip=ox==='hidden'?{op:'pushClip',rect:border.inner,radius:border.innerRadius}:null;
-   const nextAncestor={transformed:ancestor.transformed||meta.transformed,clipped:ancestor.clipped||!!clip};
+   const nextAncestor={transformed:ancestor.transformed||meta.transformed,clipped:ancestor.clipped||!!clip,viewportClip:bounded&&depth===0&&!!clip&&clip.radius===0&&sameRect(clip.rect,staticViewport)};
    if(depth===0||meta.context){
     // The root is a closed painting scope. Requiring an explicit context
     // prevents silently treating an arbitrary document fragment as a root.
@@ -477,7 +503,7 @@ export function replayBoxPaint(ctx,list,{createSurface,replaySvg}={}){
     continue;
    }
    if(c.op==='popClip'){if(!depth)throw Error('Unbalanced paint clips');ctx.restore();depth--;continue;}
-   if(!['fill','pushClip','gradient','ring','radial','shadow'].includes(c.op))throw Error('Unsupported paint command');
+   if(!['fill','pushClip','gradient','ring','radial','shadow','bottomRing'].includes(c.op))throw Error('Unsupported paint command');
    const r=c.rect;if(!r||!['x','y','width','height'].every(k=>finite(r[k]))||r.width<0||r.height<0||!finite(c.radius)||c.radius<0||c.radius>Math.min(r.width,r.height)/2)throw Error('Invalid paint command geometry');
    if(c.op==='pushClip'){ctx.save();depth++;path(ctx,r,c.radius);ctx.clip();}
    else if(c.op==='gradient'){
@@ -516,6 +542,21 @@ export function replayBoxPaint(ctx,list,{createSurface,replaySvg}={}){
       path(ctx,{...b,x:b.x+shift},s.casterRadius);ctx.fillStyle='#000';ctx.fill();
      }
     }finally{ctx.restore();}
+   }else if(c.op==='bottomRing'){
+    const i=c.inner,b=r.y+r.height-(i?.y+i?.height),rx=c.radius,ry=rx-b;
+    if(!i||!['x','y','width','height'].every(k=>finite(i[k]))||i.x!==r.x||i.y!==r.y||i.width!==r.width||b<=0||ry<0||i.height<rx)throw Error('Invalid rounded bottom border');
+    path(ctx,r,rx);
+    // Inner top corners are unchanged, bottom corner vertical radii
+    // subtract the bottom border thickness. Horizontal radii are intact.
+    const x=i.x,y=i.y,w=i.width,h=i.height;
+    ctx.moveTo(x+rx,y);ctx.lineTo(x+w-rx,y);
+    ctx.ellipse(x+w-rx,y+rx,rx,rx,0,-Math.PI/2,0);
+    ctx.lineTo(x+w,y+h-ry);
+    if(ry)ctx.ellipse(x+w-rx,y+h-ry,rx,ry,0,0,Math.PI/2);else ctx.lineTo(x+w-rx,y+h);
+    ctx.lineTo(x+rx,y+h);
+    if(ry)ctx.ellipse(x+rx,y+h-ry,rx,ry,0,Math.PI/2,Math.PI);else ctx.lineTo(x,y+h);
+    ctx.lineTo(x,y+rx);ctx.ellipse(x+rx,y+rx,rx,rx,0,Math.PI,3*Math.PI/2);ctx.closePath();
+    ctx.fillStyle=color(c.color);ctx.fill('evenodd');
    }else if(c.op==='ring'){
     const i=c.inner;
     if(!i||!['x','y','width','height'].every(k=>finite(i[k]))||i.width<0||i.height<0||!finite(c.innerRadius)||c.innerRadius<0||c.innerRadius>Math.min(i.width,i.height)/2||i.x<r.x||i.y<r.y||i.x+i.width>r.x+r.width+1e-6||i.y+i.height>r.y+r.height+1e-6)throw Error('Invalid border ring');

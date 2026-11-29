@@ -21,7 +21,7 @@ const {loadTaffy}=createRequire(import.meta.url)('../ui-layout/taffy-runtime.cjs
 const [checkout,wasm,dir]=process.argv.slice(2);fs.mkdirSync(dir,{recursive:true});const out=path.join(dir,'report.json');
 const pin='cdb508594cc610733f248ec5d4123a3b9d954981';
 const git=(...args)=>{const r=spawnSync('git',args,{cwd:checkout,encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout.trim();};
-const report={stage:'V0.5.4d7a-repair1',scope:'complete original static title overlay over authored game-root background, scripts disabled',sourceSha:pin,host:'fail',staticGeometryParity:false,fullTitleVisualParity:false,wx:'not-run',releaseReady:false,results:[]};
+const report={stage:'V0.5.4d7a-repair2',scope:'complete original static title overlay over authored game-root background, scripts disabled',sourceSha:pin,host:'fail',staticGeometryParity:false,fullTitleVisualParity:false,wx:'not-run',releaseReady:false,results:[]};
 let browser,server;
 try{
  assert.equal(git('rev-parse','HEAD'),pin);
@@ -219,7 +219,7 @@ try{
    const bgEl={localName:'div',childNodes:[]};
    const bg=buildBoxPaintList({element:bgEl,paintStyle:{background:backdrop}},{rect:()=>({x:0,y:0,width:env.width,height:env.height})});
    if(!snap||!attempt.pass)throw Error('Static geometry prerequisite failed');
-   const list=buildBoxPaintList(tree,snap,{stacking:true,crossAncestor:true,textRunOf:el=>runs.get(el),svgCommandOf:buildSvgPaintCommand,generatedCommandsOf:(n,r,inner)=>(generatedRuns.get(n.element)??[]).map(x=>generatedTextCommand(x.item,inner,x.metrics))});
+   const list=buildBoxPaintList(tree,snap,{stacking:true,crossAncestor:true,staticViewport:{x:0,y:0,width:env.width,height:env.height},textRunOf:el=>runs.get(el),svgCommandOf:buildSvgPaintCommand,generatedCommandsOf:(n,r,inner)=>(generatedRuns.get(n.element)??[]).map(x=>generatedTextCommand(x.item,inner,x.metrics))});
    list.commands.unshift(...bg.commands);
    fs.writeFileSync(path.join(dir,stem+'-commands.json'),JSON.stringify(list,null,2));
    const canvas=await ctx.newPage();
