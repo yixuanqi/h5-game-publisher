@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {controlRects,parseScale,applyScale,resolveViewportMinMax} from '../platforms/wechat/integration/gameplay-control-layout.mjs';
+import {controlRects,parseScale,applyScale,parseTransform,applyTransform,resolveViewportMinMax} from '../platforms/wechat/integration/gameplay-control-layout.mjs';
 
 test('touch layout refuses the legacy guessed-coordinate API',()=>{
   assert.throws(()=>controlRects(844,390,[]),/Original CSS, Taffy and Canvas metrics are required/);
