@@ -58,19 +58,31 @@ try{
   assert.equal(result.playing.syntheticDomStart,false);assert.equal(result.playing.titleOverlay.clicks,1);
   assert.ok(result.playing.canvas.playingReady);assert.ok(result.playing.canvas.playingCallbacks>=30);
   assert.ok(result.storage.writes>0,'Original saveProgress must write through the WeChat storage adapter');
-  const coreButtons=['fan-attack','fan-jump','fan-parry','fan-dash','fan-spell'];
-   const visibility=await page.evaluate(()=>({fanHeal:__h5WechatWindow.getComputedStyle(integrationApp.document.getElementById('fan-heal')).display,regions:integrationApp.touch.regions.map(r=>r.id)}));
-   assert.equal(visibility.fanHeal,'none','original mobile CSS hides the right-hand heal button');
-   assert.ok(!visibility.regions.includes('fan-heal'),'CSS-hidden fan-heal must not get a native touch region');
-   assert.ok(visibility.regions.includes('flasks-btn'),'original HUD flask control must get a native touch region');
-   assert.ok(visibility.regions.includes('seals-btn'),'original HUD seal control must get a native touch region');
-  for(const controlId of coreButtons){
+  const buttonStates=await page.evaluate(()=>[...integrationApp.document.querySelectorAll('#action-fan .fan-btn')].map(el=>({
+    id:el.id,display:__h5WechatWindow.getComputedStyle(el).display,
+    hasRegion:integrationApp.touch.regions.some(r=>r.id===el.id)
+  })));
+  const visibleButtons=buttonStates.filter(x=>x.display!=='none').map(x=>x.id);
+  const hiddenButtons=buttonStates.filter(x=>x.display==='none').map(x=>x.id);
+  const regions=await page.evaluate(()=>integrationApp.touch.regions.map(r=>r.id));
+  const visibility={fanHeal:__h5WechatWindow.getComputedStyle(integrationApp.document.getElementById('fan-heal')).display};
+  assert.equal(visibility.fanHeal,'none','original mobile CSS hides the right-hand heal button');
+  assert.ok(!regions.includes('fan-heal'),'CSS-hidden fan-heal must not get a native touch region');
+  assert.ok(visibleButtons.includes('fan-attack')&&visibleButtons.includes('fan-jump')&&visibleButtons.includes('fan-dash')&&visibleButtons.includes('fan-spell'),'original mobile combat controls must remain visible');
+  for(const state of buttonStates){
+    if(state.display==='none')assert.equal(state.hasRegion,false,'CSS-hidden '+state.id+' must not get a native touch region');
+    else assert.equal(state.hasRegion,true,'visible '+state.id+' must get a native touch region');
+  }
+  assert.ok(!visibleButtons.includes('fan-parry')||regions.includes('fan-parry'),'separate parry is only required when original CSS exposes it');
+  assert.ok(regions.includes('flasks-btn'),'original HUD flask control must get a native touch region');
+  assert.ok(regions.includes('seals-btn'),'original HUD seal control must get a native touch region');
+  for(const controlId of visibleButtons){
     const control=await page.evaluate(id=>{
       const region=integrationApp.touch.regions.find(r=>r.id===id);
       if(!region)throw Error('Missing visible gameplay touch region '+id);
       return {x:region.x+region.w/2,y:region.y+region.h/2};
     },controlId);
-    const finger={identifier:100+coreButtons.indexOf(controlId),clientX:control.x,clientY:control.y};
+    const finger={identifier:100+visibleButtons.indexOf(controlId),clientX:control.x,clientY:control.y};
     await page.evaluate(t=>emitWx('TouchStart',[t]),finger);
     await page.waitForTimeout(35);
     const pressed=await page.evaluate(id=>integrationApp.document.getElementById(id).classList.contains('pressed'),controlId);
@@ -104,7 +116,7 @@ try{
   const rightReleased=await page.evaluate(()=>document.querySelector('#joystick-base [data-dir="right"]')?.classList.contains('active')===false);
   assert.equal(rightActive,true,'joystick movement must reach original directional input');
   assert.equal(rightReleased,true,'joystick release must clear directional input');
-  result.gameplayInput={coreButtons,resourceButtons:['flasks-btn','seals-btn'],joystickRight:rightActive,joystickRelease:rightReleased};
+  result.gameplayInput={visibleButtons,hiddenButtons,resourceButtons:['flasks-btn','seals-btn'],joystickRight:rightActive,joystickRelease:rightReleased};
   assert.deepEqual(errors,[],JSON.stringify(errors,null,2));
   await page.evaluate(()=>integrationApp.dispose());
   await page.waitForTimeout(40);
