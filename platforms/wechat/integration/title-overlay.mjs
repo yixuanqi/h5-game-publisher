@@ -1,0 +1,127 @@
+// Runtime integration over the LIVE original DOM. No reference rectangles,
+// precomputed game screenshots, or synthetic start during boot.
+import {resolvePlanStyle} from '../runtime/css-plan-runtime.mjs';
+import {resolveGeneratedContent} from '../runtime/generated-motion.mjs';
+import {createLayoutSnapshot} from '../ui-layout/dom-layout.mjs';
+import {textDescriptor,directTextRun} from '../ui-layout/text-metrics.mjs';
+import {buildBoxPaintList,replayBoxPaint} from '../ui-paint/box-paint.mjs';
+import {buildSvgPaintCommand,replaySvgPaint} from '../ui-paint/svg-paint.mjs';
+import {generatedTextCommand} from '../ui-paint/generated-paint.mjs';
+const layoutKeys=new Set('display width height min-width min-height max-width max-height column-gap row-gap flex-direction flex-wrap justify-content align-items align-self flex-grow flex-shrink flex-basis grid-template-columns grid-template-rows position top right bottom left padding-top padding-right padding-bottom padding-left margin-top margin-right margin-bottom margin-left border-top-width border-right-width border-bottom-width border-left-width box-sizing aspect-ratio grid-column-start grid-column-end grid-row-start grid-row-end order'.split(' '));
+const textKeys=new Set('font-family font-size font-weight line-height letter-spacing text-align text-transform color white-space font-style font-kerning text-shadow text-decoration direction'.split(' '));
+const paintKeys=new Set('background background-color border-radius overflow-x overflow-y opacity z-index transform transform-origin visibility appearance filter box-shadow border-top-color border-right-color border-bottom-color border-left-color border-top-style border-right-style border-bottom-style border-left-style'.split(' '));
+const nonVisual=new Set(['transition','animation','pointer-events']);
+const fixed=v=>['transform','filter','backdrop-filter','perspective','contain','will-change'].some(k=>v[k]&&!['none','normal','auto'].includes(v[k]));
+function lang(el){for(let p=el;p;p=p.parentElement){const l=p.getAttribute?.('lang');if(l!=null)return l;}return '';}
+export function measureCanvasRun(ctx,d){
+ ctx.save();
+ try{
+  ctx.font=d.font;ctx.textBaseline='alphabetic';ctx.direction='ltr';
+  if('lang' in ctx)ctx.lang=d.lang||'inherit';
+  if('fontKerning' in ctx)ctx.fontKerning=d.kerning==='none'?'none':'normal';
+  else if(d.kerning==='none')throw Error('Canvas kerning capability missing');
+  if('letterSpacing' in ctx)ctx.letterSpacing=d.letterSpacing+'px';
+  else if(d.letterSpacing!==0)throw Error('Canvas letterSpacing capability missing');
+  const m=ctx.measureText(d.text);
+  const ascent=m.fontBoundingBoxAscent,descent=m.fontBoundingBoxDescent;
+  if(![m.width,ascent,descent].every(Number.isFinite)||m.width<0||ascent<0||descent<0||ascent+descent<=0)throw Error('Canvas font bounds unavailable');
+  const height=d.lineHeight??ascent+descent,baseline=ascent+(height-ascent-descent)/2;
+  return {...d,width:m.width,height,baseline};
+ }finally{ctx.restore();}
+}
+export function buildLiveTitleFrame({document,plan,backend,env,measure}){
+ const root=document.getElementById('title-screen');
+ if(!root||!root.classList.contains('title-revealed')||root.classList.contains('hidden'))throw Error('Original revealed title unavailable');
+ const cache=new Map(),runs=new Map(),generated=new Map(),nodes=[];
+ function resolve(el){
+  if(cache.has(el))return cache.get(el);
+  const r=resolvePlanStyle(plan,el,env,el.parentElement?resolve(el.parentElement):{});
+  if(r.unsupportedSelectors.length)throw Error('Unsupported title selector '+JSON.stringify(r.unsupportedSelectors));
+  cache.set(el,r.values);return r.values;
+ }
+ let outside=false;for(let p=root.parentElement;p;p=p.parentElement)outside||=fixed(resolve(p));
+ function visit(el,hidden=false,vectorChild=false){
+  const values=resolve(el),style={},textStyle={},paintStyle={};
+  hidden||=values.display==='none';
+  const vector=el.namespaceURI==='http://www.w3.org/2000/svg';
+  for(const [k,v] of Object.entries(values)){
+   if(layoutKeys.has(k))style[k]=v;
+   else if(textKeys.has(k))textStyle[k]=v;
+   else if(paintKeys.has(k))paintStyle[k]=v;
+   else if(hidden||vectorChild||k.startsWith('--')||nonVisual.has(k)||k==='backdrop-filter'&&v==='none')continue;
+   else throw Error('Unmapped live title style '+k+' on '+(el.id||el.localName));
+  }
+  const n={element:el,style,textStyle,paintStyle,establishesFixedContainingBlock:fixed(values),fixedAncestorOutsideTree:outside,children:[]};
+  nodes.push(n);
+  if(!hidden&&!vectorChild){
+   const text=directTextRun(el);
+   if(text)runs.set(el,measure({...textDescriptor(text,textStyle,env),lang:lang(el)}));
+   if(!vector){
+    for(const pseudo of ['before','after']){
+     const item=resolveGeneratedContent(plan,el,env,values,pseudo);
+     if(item){const m=measure({...textDescriptor(item.text,item.style,env),lang:lang(el)});const a=generated.get(el)??[];a.push({item,m});generated.set(el,a);}
+    }
+   }
+  }
+  n.children=[...el.children].map(c=>visit(c,hidden,vectorChild||vector));return n;
+ }
+ const tree=visit(root);
+ const snapshot=createLayoutSnapshot(backend,tree,env,{safeArea:{top:0,right:0,bottom:0,left:0},measureSingleLine:({element})=>runs.get(element)});
+ const list=buildBoxPaintList(tree,snapshot,{stacking:true,crossAncestor:true,staticViewport:{x:0,y:0,width:env.width,height:env.height},textRunOf:el=>runs.get(el),svgCommandOf:buildSvgPaintCommand,generatedCommandsOf:(n,r,inner)=>(generated.get(n.element)??[]).map(x=>generatedTextCommand(x.item,inner,x.m))});
+ // This integration verifies only Start. Other controls are rendered but
+ // deliberately not advertised as working; their modal adapters are pending.
+ const start=document.getElementById('btn-start'),r=start&&snapshot.rect(start);
+ if(!start||start.disabled||!r||r.width<=0||r.height<=0)throw Error('Original start hit region unavailable');
+ return {list,snapshot,regions:[{id:start.id,element:start,...r}],nodeCount:nodes.length,textCount:runs.size,generatedCount:[...generated.values()].reduce((n,a)=>n+a.length,0)};
+}
+const point=t=>({id:t.identifier,x:Number(t.clientX??t.x??t.pageX),y:Number(t.clientY??t.y??t.pageY)});
+const hit=(r,p)=>r&&p.id!=null&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=r.x&&p.x<r.x+r.width&&p.y>=r.y&&p.y<r.y+r.height;
+export function createStartTouchRouter({region,active,click}){
+ let captured=null;
+ function cancel(){captured=null;}
+ function start(e){if(!active()||captured)return;for(const t of e.changedTouches??[]){const p=point(t),r=region();if(hit(r,p)){captured={id:p.id,region:r};return;}}}
+ function move(e){if(!active())return cancel();for(const t of e.changedTouches??[]){const p=point(t);if(captured&&p.id===captured.id&&!hit(captured.region,p))cancel();}}
+ function end(e){
+  if(!active())return cancel();
+  for(const t of e.changedTouches??[]){const p=point(t);if(!captured||p.id!==captured.id)continue;const saved=captured;cancel();const r=region();if(r?.element===saved.region.element&&hit(saved.region,p)&&hit(r,p))click(r.element);}
+ }
+ return {start,move,end,cancel};
+}
+export function createTitleOverlay({wx,window,document,screen,viewport,plan,backend}){
+ if(typeof wx.createOffscreenCanvas!=='function')throw Error('Independent WX offscreen surface required');
+ const createSurface=(width,height)=>{const c=wx.createOffscreenCanvas({type:'2d',width,height});if(!c||c===screen)throw Error('Invalid independent UI surface');return c;};
+ const measureCtx=createSurface(1,1).getContext('2d');
+ let surface=null,frame=null,key='',disposed=false,subscriptions=[];
+ const stats={draws:0,layoutBuilds:0,clicks:0,nodeCount:0,textCount:0,generatedCount:0,regions:[],nativeFontParity:false};
+ const active=()=>{const title=document.getElementById('title-screen');return !disposed&&document.body.dataset.gameState==='title'&&title?.classList.contains('title-revealed')&&!title.classList.contains('hidden');};
+ const router=createStartTouchRouter({active,region:()=>frame?.regions[0],click:el=>{stats.clicks++;el.dispatchEvent(new window.Event('click',{bubbles:true,cancelable:true}));}});
+ function detach(){router.cancel();while(subscriptions.length)subscriptions.pop()();}
+ function attach(){
+  if(subscriptions.length)return;
+  for(const [name,fn] of [['TouchStart',router.start],['TouchMove',router.move],['TouchEnd',router.end],['TouchCancel',router.cancel],['Hide',router.cancel]]){
+   if(typeof wx['on'+name]!=='function'||typeof wx['off'+name]!=='function')throw Error('Missing touch API '+name);
+   wx['on'+name](fn);subscriptions.push(()=>wx['off'+name](fn));
+  }
+ }
+ function draw(){
+  if(!active()){detach();frame=null;key='';stats.regions=[];return;}
+  const {width,height}=viewport.state,env={width,height,pointer:'coarse'};
+  if(!Number.isInteger(width)||!Number.isInteger(height)||width<320||height<180||width*height>1048576)throw Error('Unsupported UI viewport');
+  const root=document.getElementById('title-screen');
+  // Include live ancestor style/class and title subtree in invalidation;
+  // no forced revealed/mobile classes or static node coordinates.
+  const next=JSON.stringify([width,height,document.body.className,root.parentElement.getAttribute('style'),root.outerHTML]);
+  if(next!==key){
+   const built=buildLiveTitleFrame({document,plan,backend,env,measure:d=>measureCanvasRun(measureCtx,d)});
+   const layer=createSurface(width,height),ctx=layer.getContext('2d');
+   ctx.clearRect(0,0,width,height);
+   replayBoxPaint(ctx,built.list,{createSurface,replaySvg:replaySvgPaint});
+   frame=built;surface=layer;key=next;stats.layoutBuilds++;
+   Object.assign(stats,{nodeCount:built.nodeCount,textCount:built.textCount,generatedCount:built.generatedCount,regions:built.regions.map(({element,...r})=>r)});
+  }
+  const ctx=screen.getContext('2d');ctx.save();
+  try{ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.shadowBlur=0;ctx.drawImage(surface,0,0,screen.width,screen.height);}finally{ctx.restore();}
+  stats.draws++;attach();
+ }
+ return {draw,stats,dispose(){if(disposed)return;disposed=true;detach();frame=null;surface=null;}};
+}
