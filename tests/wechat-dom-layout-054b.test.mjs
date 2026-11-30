@@ -44,3 +44,14 @@ test('block flow ignores valid CSS order',()=>{
  createLayoutSnapshot(m,{element:a,style:{display:'block'},children:[{element:b,style:{order:'2',width:'11px'}},{element:c,style:{order:'-1',width:'22px'}}]},{width:800,height:390});
  assert.deepEqual(m.log.filter(x=>x[0]==='width').map(x=>x[1]),['11px','22px']);
 });
+
+test('absolute text button preserves fixed height and measures intrinsic width',()=>{
+ const root=el(),button={localName:'button',id:'mobile-interact-btn',childNodes:[{nodeType:3,textContent:'交互'}],children:[],getAttribute(){return null;}},m=mock();
+ createLayoutSnapshot(m,{element:root,style:{display:'block',width:'844px',height:'390px'},children:[{
+  element:button,style:{display:'block',position:'absolute',left:'50%',bottom:'18px',width:'auto',height:'36px','padding-left':'18px','padding-right':'18px','border-left-width':'1.8px','border-right-width':'1.8px'},
+  textStyle:{'white-space':'nowrap'},children:[]
+ }]},{width:844,height:390},{measureSingleLine:()=>({width:22,height:15})});
+ assert.ok(m.log.some(x=>x[0]==='width'&&x[1]==='22px'),'absolute auto width must use measured text width');
+ assert.ok(m.log.some(x=>x[0]==='height'&&x[1]==='36px'),'authored fixed button height must be preserved');
+ assert.ok(m.log.some(x=>x[0]==='position'&&x[1]==='absolute'));
+});

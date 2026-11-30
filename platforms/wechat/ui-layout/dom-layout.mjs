@@ -85,22 +85,29 @@ export function createLayoutSnapshot(backend,tree,viewport,{rootContainingWidth=
   }
   function measuredSingleLine(n,s,parent,isRoot,text){
     const whiteSpace=n.textStyle?.['white-space']??'normal';
+    const positioned=s.position==='absolute';
     if(!['normal','nowrap'].includes(whiteSpace)||!['block',undefined].includes(s.display)||
-       (s.position&&!['relative','static'].includes(s.position))||
-       (s.height&&s.height!=='auto')||s['aspect-ratio']&&s['aspect-ratio']!=='auto')
+       (s.position&&!['relative','static','absolute'].includes(s.position))||
+       s['aspect-ratio']&&s['aspect-ratio']!=='auto')
       throw Error('Unsupported single-line text leaf');
     if(n.element.localName==='input'||n.element.localName==='textarea')throw Error('Unsupported editable text control');
     const m=validateSingleLineMetrics(measureSingleLine({element:n.element,text,style:n.textStyle??{},viewport}));
     const edges=textBoxEdges(s,isRoot,parent),borderBox=s['box-sizing']==='border-box';
-    const box={...s,height:(m.height+(borderBox?edges.y:0))+'px'};
-    // Only auto/max-content leaves with an explicit non-stretch policy get
-    // intrinsic width. Otherwise Taffy owns authored or stretched width.
+    const box={...s};
+    // Preserve authored fixed height (e.g. the 36px interaction pill). Only
+    // synthesize height when CSS leaves it intrinsic.
+    if(!s.height||s.height==='auto')box.height=(m.height+(borderBox?edges.y:0))+'px';
+    // Absolutely positioned text controls with auto width use the measured
+    // text run plus their authored padding/border. If both horizontal insets
+    // are set, CSS stretches the auto width and Taffy remains authoritative.
+    const stretchAbsolute=positioned&&s.left!==undefined&&s.left!=='auto'&&s.right!==undefined&&s.right!=='auto';
     if(!s.width||s.width==='auto'||s.width==='max-content'){
       const parentStyle=parent?.style??{};
       const align=s['align-self']??parentStyle['align-items']??'stretch';
       const nonStretch=parentStyle.display==='flex'&&
         (['row','row-reverse',undefined].includes(parentStyle['flex-direction'])||['flex-start','flex-end','center','start','end'].includes(align));
-      if(s.width==='max-content'||nonStretch)box.width=(m.width+(borderBox?edges.x:0))+'px';
+      if(s.width==='max-content'||(positioned&&!stretchAbsolute)||nonStretch)
+        box.width=(m.width+(borderBox?edges.x:0))+'px';
     }
     return {style:box,check:{width:m.width,edges:edges.x,whiteSpace}};
   }
