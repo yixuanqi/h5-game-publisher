@@ -65,7 +65,7 @@ try{
   const visibleButtons=buttonStates.filter(x=>x.display!=='none').map(x=>x.id);
   const hiddenButtons=buttonStates.filter(x=>x.display==='none').map(x=>x.id);
   const regions=await page.evaluate(()=>integrationApp.touch.regions.map(r=>r.id));
-  const visibility={fanHeal:__h5WechatWindow.getComputedStyle(integrationApp.document.getElementById('fan-heal')).display};
+  const visibility=await page.evaluate(()=>({fanHeal:__h5WechatWindow.getComputedStyle(integrationApp.document.getElementById('fan-heal')).display}));
   assert.equal(visibility.fanHeal,'none','original mobile CSS hides the right-hand heal button');
   assert.ok(!regions.includes('fan-heal'),'CSS-hidden fan-heal must not get a native touch region');
   assert.ok(visibleButtons.includes('fan-attack')&&visibleButtons.includes('fan-jump')&&visibleButtons.includes('fan-dash')&&visibleButtons.includes('fan-spell'),'original mobile combat controls must remain visible');
