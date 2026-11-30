@@ -58,6 +58,38 @@ try{
   assert.equal(result.playing.syntheticDomStart,false);assert.equal(result.playing.titleOverlay.clicks,1);
   assert.ok(result.playing.canvas.playingReady);assert.ok(result.playing.canvas.playingCallbacks>=30);
   assert.ok(result.storage.writes>0,'Original saveProgress must write through the WeChat storage adapter');
+  const coreButtons=['fan-attack','fan-jump','fan-parry','fan-dash','fan-spell','fan-heal'];
+  for(const controlId of coreButtons){
+    const control=await page.evaluate(id=>{
+      const region=integrationApp.touch.regions.find(r=>r.id===id);
+      if(!region)throw Error('Missing visible gameplay touch region '+id);
+      return {x:region.x+region.w/2,y:region.y+region.h/2};
+    },controlId);
+    const finger={identifier:100+coreButtons.indexOf(controlId),clientX:control.x,clientY:control.y};
+    await page.evaluate(t=>emitWx('TouchStart',[t]),finger);
+    await page.waitForTimeout(35);
+    const pressed=await page.evaluate(id=>document.getElementById(id).classList.contains('pressed'),controlId);
+    await page.evaluate(t=>emitWx('TouchEnd',[t]),finger);
+    await page.waitForTimeout(25);
+    const released=await page.evaluate(id=>!document.getElementById(id).classList.contains('pressed'),controlId);
+    assert.equal(pressed,true,controlId+' must reach original DOM touch handler');
+    assert.equal(released,true,controlId+' must release original DOM touch handler');
+  }
+  const joy=await page.evaluate(()=>{
+    const r=integrationApp.touch.regions.find(x=>x.id==='joystick-zone');
+    if(!r)throw Error('Missing joystick region');
+    return {x:r.x+r.w/2,y:r.y+r.h/2};
+  });
+  const joyFinger={identifier:120,clientX:joy.x,clientY:joy.y};
+  await page.evaluate(t=>emitWx('TouchStart',[t]),joyFinger);
+  await page.evaluate(t=>emitWx('TouchMove',[t]),{...joyFinger,clientX:joyFinger.clientX+34});
+  await page.waitForTimeout(20);
+  const rightActive=await page.evaluate(()=>document.querySelector('#joystick-base [data-dir="right"]')?.classList.contains('active')===true);
+  await page.evaluate(t=>emitWx('TouchEnd',[t]),{...joyFinger,clientX:joyFinger.clientX+34});
+  const rightReleased=await page.evaluate(()=>document.querySelector('#joystick-base [data-dir="right"]')?.classList.contains('active')===false);
+  assert.equal(rightActive,true,'joystick movement must reach original directional input');
+  assert.equal(rightReleased,true,'joystick release must clear directional input');
+  result.gameplayInput={coreButtons,joystickRight:rightActive,joystickRelease:rightReleased};
   assert.deepEqual(errors,[],JSON.stringify(errors,null,2));
   await page.evaluate(()=>integrationApp.dispose());
   await page.waitForTimeout(40);
