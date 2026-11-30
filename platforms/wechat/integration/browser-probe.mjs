@@ -68,10 +68,10 @@ try{
     const finger={identifier:100+coreButtons.indexOf(controlId),clientX:control.x,clientY:control.y};
     await page.evaluate(t=>emitWx('TouchStart',[t]),finger);
     await page.waitForTimeout(35);
-    const pressed=await page.evaluate(id=>document.getElementById(id).classList.contains('pressed'),controlId);
+    const pressed=await page.evaluate(id=>integrationApp.document.getElementById(id).classList.contains('pressed'),controlId);
     await page.evaluate(t=>emitWx('TouchEnd',[t]),finger);
     await page.waitForTimeout(25);
-    const released=await page.evaluate(id=>!document.getElementById(id).classList.contains('pressed'),controlId);
+    const released=await page.evaluate(id=>!integrationApp.document.getElementById(id).classList.contains('pressed'),controlId);
     assert.equal(pressed,true,controlId+' must reach original DOM touch handler');
     assert.equal(released,true,controlId+' must release original DOM touch handler');
   }
@@ -84,7 +84,7 @@ try{
   await page.evaluate(t=>emitWx('TouchStart',[t]),joyFinger);
   await page.evaluate(t=>emitWx('TouchMove',[t]),{...joyFinger,clientX:joyFinger.clientX+34});
   await page.waitForTimeout(20);
-  const rightActive=await page.evaluate(()=>document.querySelector('#joystick-base [data-dir="right"]')?.classList.contains('active')===true);
+  const rightActive=await page.evaluate(()=>integrationApp.document.querySelector('#joystick-base [data-dir="right"]')?.classList.contains('active')===true);
   await page.evaluate(t=>emitWx('TouchEnd',[t]),{...joyFinger,clientX:joyFinger.clientX+34});
   const rightReleased=await page.evaluate(()=>document.querySelector('#joystick-base [data-dir="right"]')?.classList.contains('active')===false);
   assert.equal(rightActive,true,'joystick movement must reach original directional input');
