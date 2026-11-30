@@ -17,6 +17,7 @@ test('touch layout requires the original touch and HUD DOM roots',()=>{
 test('source CSS transforms preserve authored scale and transform origin',()=>{
   assert.equal(resolveViewportMinMax('min(42%, 340px)',844),'340px');
   assert.equal(resolveViewportMinMax('min(42%, 340px)',640),'268.8px');
+  assert.equal(resolveViewportMinMax('min(62%, 275px)',390),'241.8px');
   assert.deepEqual(parseScale('scale(0.88)'),[0.88,0.88]);
   assert.deepEqual(parseScale('scale(calc(1 * 0.86))'),[0.86,0.86]);
   assert.deepEqual(applyScale({x:20,y:20,width:20,height:20},{x:0,y:0,width:100,height:100},'scale(0.5)','right bottom'),{x:60,y:60,width:10,height:10});

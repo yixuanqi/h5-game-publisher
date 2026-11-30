@@ -28,7 +28,7 @@ function ancestorsStyle(el,plan,env){
   return parent;
 }
 function resolveViewportMinMax(value,base){
-  const m=String(value??'').trim().match(/^(min|max)\\((.*)\\)$/i);
+  const m=String(value??'').trim().match(/^(min|max)\((.*)\)$/i);
   if(!m)return null;
   const args=[];let depth=0,start=0;
   for(let i=0;i<m[2].length;i++){
@@ -38,9 +38,9 @@ function resolveViewportMinMax(value,base){
   args.push(m[2].slice(start).trim());
   if(args.length<2)return null;
   const values=args.map(token=>{
-    const pct=token.match(/^([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))%$/);
+    const pct=token.match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))%$/);
     if(pct)return base*Number(pct[1])/100;
-    const px=token.match(/^([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))px$/);
+    const px=token.match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))px$/);
     if(px)return Number(px[1]);
     const n=Number(token);return finite(n)?n:null;
   });
@@ -63,8 +63,10 @@ function buildTree(root,{plan,env,measureCtx,pruneChildren}){
     // resolve a percentage nested in min() here, so evaluate that authored
     // expression against its full-screen parent rather than guessing a box.
     if(el.parentElement?.id==='touch-controls'){
-      const resolvedWidth=resolveViewportMinMax(style.width,env.width);
-      if(resolvedWidth)style.width=resolvedWidth;
+      for(const [property,base] of [['width',env.width],['min-width',env.width],['max-width',env.width],['height',env.height],['min-height',env.height],['max-height',env.height]]){
+        const resolved=resolveViewportMinMax(style[property],base);
+        if(resolved)style[property]=resolved;
+      }
     }
     const textStyle=Object.fromEntries([...textKeys].filter(k=>values[k]!==undefined).map(k=>[k,values[k]]));
     const children=pruneChildren?pruneChildren(el):[...(el.children??[])];
