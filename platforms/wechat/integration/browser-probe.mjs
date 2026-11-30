@@ -58,7 +58,12 @@ try{
   assert.equal(result.playing.syntheticDomStart,false);assert.equal(result.playing.titleOverlay.clicks,1);
   assert.ok(result.playing.canvas.playingReady);assert.ok(result.playing.canvas.playingCallbacks>=30);
   assert.ok(result.storage.writes>0,'Original saveProgress must write through the WeChat storage adapter');
-  const coreButtons=['fan-attack','fan-jump','fan-parry','fan-dash','fan-spell','fan-heal'];
+  const coreButtons=['fan-attack','fan-jump','fan-parry','fan-dash','fan-spell'];
+   const visibility=await page.evaluate(()=>({fanHeal:__h5WechatWindow.getComputedStyle(integrationApp.document.getElementById('fan-heal')).display,regions:integrationApp.touch.regions.map(r=>r.id)}));
+   assert.equal(visibility.fanHeal,'none','original mobile CSS hides the right-hand heal button');
+   assert.ok(!visibility.regions.includes('fan-heal'),'CSS-hidden fan-heal must not get a native touch region');
+   assert.ok(visibility.regions.includes('flasks-btn'),'original HUD flask control must get a native touch region');
+   assert.ok(visibility.regions.includes('seals-btn'),'original HUD seal control must get a native touch region');
   for(const controlId of coreButtons){
     const control=await page.evaluate(id=>{
       const region=integrationApp.touch.regions.find(r=>r.id===id);
@@ -75,6 +80,16 @@ try{
     assert.equal(pressed,true,controlId+' must reach original DOM touch handler');
     assert.equal(released,true,controlId+' must release original DOM touch handler');
   }
+  await page.evaluate(()=>{globalThis.__resourceTouchEvidence={};for(const id of ['flasks-btn','seals-btn'])integrationApp.document.getElementById(id).addEventListener('touchstart',e=>{globalThis.__resourceTouchEvidence[id]={defaultPrevented:e.defaultPrevented};});});
+  for(const id of ['flasks-btn','seals-btn']){
+    const control=await page.evaluate(id=>{const region=integrationApp.touch.regions.find(r=>r.id===id);if(!region)throw Error('Missing visible HUD touch region '+id);return {x:region.x+region.w/2,y:region.y+region.h/2};},id);
+    const finger={identifier:130+['flasks-btn','seals-btn'].indexOf(id),clientX:control.x,clientY:control.y};
+    await page.evaluate(t=>emitWx('TouchStart',[t]),finger);
+    await page.waitForTimeout(20);
+    const handled=await page.evaluate(id=>globalThis.__resourceTouchEvidence[id]?.defaultPrevented===true,id);
+    await page.evaluate(t=>emitWx('TouchEnd',[t]),finger);
+    assert.equal(handled,true,id+' must reach original HUD touch handler');
+  }
   const joy=await page.evaluate(()=>{
     const r=integrationApp.touch.regions.find(x=>x.id==='joystick-zone');
     if(!r)throw Error('Missing joystick region');
@@ -89,7 +104,7 @@ try{
   const rightReleased=await page.evaluate(()=>document.querySelector('#joystick-base [data-dir="right"]')?.classList.contains('active')===false);
   assert.equal(rightActive,true,'joystick movement must reach original directional input');
   assert.equal(rightReleased,true,'joystick release must clear directional input');
-  result.gameplayInput={coreButtons,joystickRight:rightActive,joystickRelease:rightReleased};
+  result.gameplayInput={coreButtons,resourceButtons:['flasks-btn','seals-btn'],joystickRight:rightActive,joystickRelease:rightReleased};
   assert.deepEqual(errors,[],JSON.stringify(errors,null,2));
   await page.evaluate(()=>integrationApp.dispose());
   await page.waitForTimeout(40);
