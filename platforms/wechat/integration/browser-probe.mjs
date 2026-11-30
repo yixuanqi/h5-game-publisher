@@ -19,10 +19,10 @@ try{
   page.on('console',m=>{if(m.type()==='error')errors.push({kind:'console',text:m.text(),location:m.location()});});
   await page.setContent('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;background:black}canvas{display:block;width:100vw;height:100vh}</style>');
   await page.evaluate(({modules,data,wasm,viewport})=>{
-   const listeners=new Map(),storage=new Map();let screen;
+   const listeners=new Map(),storage=new Map();let screen,storageWrites=0;
    const surface=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
    const info=()=>({windowWidth:viewport.width,windowHeight:viewport.height,pixelRatio:1,screenWidth:viewport.width,screenHeight:viewport.height,platform:'android',system:'Android 14',language:'zh_CN',version:'8.0'});
-   globalThis.wx={createCanvas(){const c=surface(300,150);if(!screen){screen=c;document.body.append(c);}return c;},createOffscreenCanvas({width,height}){return surface(width,height);},getWindowInfo:info,getSystemInfoSync:info,getDeviceInfo:info,getAppBaseInfo:info,getPerformance:()=>({now:()=>performance.now()}),getStorageSync:k=>storage.get(k)??'',setStorageSync:(k,v)=>storage.set(k,v),removeStorageSync:k=>storage.delete(k),getFileSystemManager:()=>({readFileSync(name,encoding){if(encoding!=='utf8'||!(name in data))throw Error('Unknown packaged file '+name);return data[name];}})};
+   globalThis.wx={createCanvas(){const c=surface(300,150);if(!screen){screen=c;document.body.append(c);}return c;},createOffscreenCanvas({width,height}){return surface(width,height);},getWindowInfo:info,getSystemInfoSync:info,getDeviceInfo:info,getAppBaseInfo:info,getPerformance:()=>({now:()=>performance.now()}),getStorageSync:k=>storage.get(k)??'',setStorageSync:(k,v)=>{storageWrites++;storage.set(k,v);},removeStorageSync:k=>storage.delete(k),getFileSystemManager:()=>({readFileSync(name,encoding){if(encoding!=='utf8'||!(name in data))throw Error('Unknown packaged file '+name);return data[name];}})};
    for(const n of ['TouchStart','TouchMove','TouchEnd','TouchCancel','Hide','WindowResize']){
     wx['on'+n]=fn=>{if(!listeners.has(n))listeners.set(n,new Set());listeners.get(n).add(fn);};
     wx['off'+n]=fn=>listeners.get(n)?.delete(fn);
@@ -37,7 +37,7 @@ try{
    };
    globalThis.integrationApp=require('game.js');
    globalThis.emitWx=(name,touches)=>{for(const fn of [...(listeners.get(name)??[])])fn({changedTouches:touches});};
-   globalThis.countWx=()=>[...listeners.values()].reduce((n,s)=>n+s.size,0);
+   globalThis.countWx=()=>[...listeners.values()].reduce((n,s)=>n+s.size,0);\n   globalThis.getStorageEvidence=()=>({writes:storageWrites,keys:[...storage.keys()]});
   },{modules,data,wasm,viewport});
   await page.waitForFunction(()=>{const s=integrationApp.state;return s.phase==='ERROR'||s.phase==='BOOT_TIMEOUT'||(s.phase==='TITLE_TOUCH_READY'&&s.titleOverlay.draws>=2);},null,{timeout:45000});
   const title=await page.evaluate(()=>JSON.parse(JSON.stringify(integrationApp.state)));
@@ -48,12 +48,12 @@ try{
   const region=title.titleOverlay.regions.find(r=>r.id==='btn-start');assert.ok(region);
   const tap={identifier:7,clientX:region.x+region.width/2,clientY:region.y+region.height/2};
   await page.evaluate(t=>{emitWx('TouchStart',[t]);emitWx('TouchEnd',[t]);},tap);
-  await page.waitForFunction(()=>['CANVAS_PLAYING_OBSERVED','ERROR','BOOT_TIMEOUT'].includes(integrationApp.state.phase),null,{timeout:45000});
-  result.playing=await page.evaluate(()=>JSON.parse(JSON.stringify(integrationApp.state)));
+  await page.waitForFunction(()=>['CANVAS_PLAYING_OBSERVED','ERROR','BOOT_TIMEOUT'].includes(integrationApp.state.phase),null,{timeout:45000});\n  await page.waitForTimeout(60);
+  result.playing=await page.evaluate(()=>JSON.parse(JSON.stringify(integrationApp.state)));\n  result.storage=await page.evaluate(()=>getStorageEvidence());
   await page.screenshot({path:path.join(out,viewport.width+'-playing.png')});
   assert.equal(result.playing.phase,'CANVAS_PLAYING_OBSERVED',result.playing.error||result.playing.phase);
   assert.equal(result.playing.syntheticDomStart,false);assert.equal(result.playing.titleOverlay.clicks,1);
-  assert.ok(result.playing.canvas.playingReady);assert.ok(result.playing.canvas.playingCallbacks>=30);
+  assert.ok(result.playing.canvas.playingReady);assert.ok(result.playing.canvas.playingCallbacks>=30);\n  assert.ok(result.storage.writes>0,'Original saveProgress must write through the WeChat storage adapter');
   assert.deepEqual(errors,[],JSON.stringify(errors,null,2));
   await page.evaluate(()=>integrationApp.dispose());assert.equal(await page.evaluate(()=>countWx()),0);
   await page.close();page=null;
