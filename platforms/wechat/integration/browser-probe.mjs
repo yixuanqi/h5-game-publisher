@@ -37,7 +37,8 @@ try{
    };
    globalThis.integrationApp=require('game.js');
    globalThis.emitWx=(name,touches)=>{for(const fn of [...(listeners.get(name)??[])])fn({changedTouches:touches});};
-   globalThis.countWx=()=>[...listeners.values()].reduce((n,s)=>n+s.size,0);\n   globalThis.getStorageEvidence=()=>({writes:storageWrites,keys:[...storage.keys()]});
+   globalThis.countWx=()=>[...listeners.values()].reduce((n,s)=>n+s.size,0);
+   globalThis.getStorageEvidence=()=>({writes:storageWrites,keys:[...storage.keys()]});
   },{modules,data,wasm,viewport});
   await page.waitForFunction(()=>{const s=integrationApp.state;return s.phase==='ERROR'||s.phase==='BOOT_TIMEOUT'||(s.phase==='TITLE_TOUCH_READY'&&s.titleOverlay.draws>=2);},null,{timeout:45000});
   const title=await page.evaluate(()=>JSON.parse(JSON.stringify(integrationApp.state)));
