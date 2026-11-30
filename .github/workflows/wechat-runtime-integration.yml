@@ -21,7 +21,9 @@ jobs:
           node --check platforms/wechat/integration/browser-probe.mjs
           node --check platforms/wechat/integration/title-overlay.mjs
           node --check platforms/wechat/integration/css-plan-pack.mjs
-          node --check platforms/wechat/runtime/isolated-window.mjs\n          node --check platforms/wechat/runtime/frame-scheduler.mjs\n          node --check platforms/wechat/runtime/browser-environment.mjs
+          node --check platforms/wechat/runtime/isolated-window.mjs
+          node --check platforms/wechat/runtime/frame-scheduler.mjs
+          node --check platforms/wechat/runtime/browser-environment.mjs
           node --test tests/wechat-title-runtime-055.test.mjs tests/wechat-css-plan-pack-055.test.mjs tests/wechat-isolated-window-055.test.mjs tests/wechat-frame-disposal-055.test.mjs
       - uses: actions/checkout@v4
         with:
