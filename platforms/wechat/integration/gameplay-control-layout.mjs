@@ -73,7 +73,12 @@ function buildTree(root,{plan,env,measureCtx,pruneChildren}){
     const textNodes=[...(el.childNodes??[])].filter(n=>n.nodeType===3&&/[^\t\n\f\r ]/.test(String(n.textContent??'')));
     if(!hidden&&textNodes.length&&children.length)throw Error('Mixed text content in control layout: '+(el.id||el.localName||'node'));
     const text=hidden?null:directTextRun(el);
-    if(text)runs.set(el,measureCanvasRun(measureCtx,{...textDescriptor(text,textStyle,env),lang:lang(el)}));
+    if(text){
+      // A text-only inline-flex badge is a single text box, not a nested flex
+      // layout. Blockifying that leaf lets the bounded text measurer size it.
+      if(['inline-flex','inline-grid','flex','grid'].includes(style.display))style.display='block';
+      runs.set(el,measureCanvasRun(measureCtx,{...textDescriptor(text,textStyle,env),lang:lang(el)}));
+    }
     return {
       element:el,style,textStyle,paintStyle:{},
       establishesFixedContainingBlock:fixed(values),fixedAncestorOutsideTree:false,
@@ -173,7 +178,15 @@ export function controlRects({document,window,wx,plan,backend,viewport,measureCt
   const options={document,window,wx,plan,backend,env,measureCtx,safeArea};
   const touchRoot=document.getElementById('touch-controls'),hudRoot=document.getElementById('hud');
   if(!touchRoot||!hudRoot)throw Error('Original touch controls or HUD root missing');
-  const touch=snapshotFor(touchRoot,options);
+  const touch=snapshotFor(touchRoot,options,el=>{
+    // Only outer interactive boxes participate in hit testing. Their decorative
+    // descendants (joystick arrows, SVG arcs, labels) remain in the DOM but are
+    // deliberately excluded from geometry; several are absolutely positioned.
+    if(el===touchRoot)return [...el.children].filter(child=>['joystick-zone','mobile-interact-btn','action-fan'].includes(child.id));
+    if(el.id==='action-fan')return [...el.children].filter(child=>child.classList?.contains('fan-btn'));
+    if(el.id==='joystick-zone'||el.id==='mobile-interact-btn'||el.classList?.contains('fan-btn'))return [];
+    return [...(el.children??[])];
+  });
   const hud=snapshotFor(hudRoot,options,el=>{
     if(el===hudRoot)return [...el.children].filter(child=>child.classList?.contains('hud-top'));
     if(el.classList?.contains('hud-top'))return [...el.children].filter(child=>child.classList?.contains('player-status'));
