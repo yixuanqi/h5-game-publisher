@@ -138,6 +138,69 @@ function applyScale(rect,box,transform,origin){
   const [sx,sy]=parseScale(transform),ox=box.x+originOffset(origin,box.width,0),oy=box.y+originOffset(origin,box.height,1);
   return {x:ox+(rect.x-ox)*sx,y:oy+(rect.y-oy)*sy,width:rect.width*sx,height:rect.height*sy};
 }
+function parseTransform(transform){
+  const source=String(transform??'').trim();
+  if(!source||source==='none')return [];
+  const operations=[];let i=0;
+  const length=(value,size)=>{
+    const s=String(value).trim();
+    const pct=s.match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))%$/);
+    if(pct)return size*Number(pct[1])/100;
+    const px=s.match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))px$/);
+    if(px)return Number(px[1]);
+    if(Number(s)===0)return 0;
+    throw Error('Unsupported touch translation '+value);
+  };
+  while(i<source.length){
+    while(/\s/.test(source[i]??''))i++;
+    if(i>=source.length)break;
+    const nameMatch=/^[a-zA-Z][a-zA-Z0-9]*/.exec(source.slice(i));
+    if(!nameMatch)throw Error('Unsupported touch transform '+transform);
+    const name=nameMatch[0].toLowerCase();i+=nameMatch[0].length;
+    while(/\s/.test(source[i]??''))i++;
+    if(source[i]!=='(')throw Error('Unsupported touch transform '+transform);
+    const start=++i;let depth=1;
+    while(i<source.length&&depth){if(source[i]==='(')depth++;else if(source[i]===')')depth--;i++;}
+    if(depth)throw Error('Unclosed touch transform '+transform);
+    const args=source.slice(start,i-1).trim();
+    if(name==='scale'){
+      operations.push({type:'scale',value:parseScale('scale('+args+')')});
+    }else if(name==='translatex'){
+      operations.push({type:'translate',x:length(args,0),y:0,percentX:/%$/.test(args)});
+    }else if(name==='translatey'){
+      operations.push({type:'translate',x:0,y:length(args,0),percentY:/%$/.test(args)});
+    }else if(name==='translate'){
+      const parts=args.split(/\s*,\s*|\s+/).filter(Boolean);
+      if(parts.length<1||parts.length>2)throw Error('Unsupported touch translate '+transform);
+      operations.push({type:'translate',x:length(parts[0],0),y:parts[1]?length(parts[1],0):0,rawX:parts[0],rawY:parts[1]??'0px'});
+    }else throw Error('Unsupported touch transform '+transform);
+    while(/\s/.test(source[i]??''))i++;
+  }
+  return operations;
+}
+function applyTransform(rect,box,transform,origin){
+  const operations=parseTransform(transform);let result={...rect};
+  for(let i=operations.length-1;i>=0;i--){
+    const op=operations[i];
+    if(op.type==='scale'){
+      const [sx,sy]=op.value,ox=box.x+originOffset(origin,box.width,0),oy=box.y+originOffset(origin,box.height,1);
+      result={x:ox+(result.x-ox)*sx,y:oy+(result.y-oy)*sy,width:result.width*sx,height:result.height*sy};
+    }else{
+      const dx=op.rawX!==undefined?lengthForTransform(op.rawX,box.width):op.x;
+      const dy=op.rawY!==undefined?lengthForTransform(op.rawY,box.height):op.y;
+      result={...result,x:result.x+dx,y:result.y+dy};
+    }
+  }
+  return result;
+}
+function lengthForTransform(value,size){
+  const s=String(value).trim(),pct=s.match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))%$/);
+  if(pct)return size*Number(pct[1])/100;
+  const px=s.match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))px$/);
+  if(px)return Number(px[1]);
+  if(Number(s)===0)return 0;
+  throw Error('Unsupported touch translation '+value);
+}
 function transformedRect(element,root,snapshot,styles){
   let rect={...snapshot.rect(element)};
   const chain=[];for(let p=element;p;p=p.parentElement){if(styles.has(p))chain.push(p);if(p===root)break;}
@@ -146,9 +209,9 @@ function transformedRect(element,root,snapshot,styles){
     const style=styles.get(ancestor),transform=style.transform;
     if(!transform||transform==='none')continue;
     let box={...snapshot.rect(ancestor)};
-    for(const outer of applied)box=applyScale(box,outer.box,outer.transform,outer.origin);
+    for(const outer of applied)box=applyTransform(box,outer.box,outer.transform,outer.origin);
     const origin=style['transform-origin']??'50% 50%';
-    rect=applyScale(rect,box,transform,origin);
+    rect=applyTransform(rect,box,transform,origin);
     applied.push({box,transform,origin});
   }
   return rect;
@@ -190,7 +253,10 @@ export function controlRects({document,window,wx,plan,backend,viewport,measureCt
   const hud=snapshotFor(hudRoot,options,el=>{
     if(el===hudRoot)return [...el.children].filter(child=>child.classList?.contains('hud-top'));
     if(el.classList?.contains('hud-top'))return [...el.children].filter(child=>child.classList?.contains('player-status'));
-    return [...(el.children??[])];
+    // HUD hitboxes do not depend on SVG artwork. Keep their DOM wrappers and
+    // CSS boxes, but omit vector descendants so live relic emblems cannot make
+    // a flask/seal layout pass fail on unsupported decorative path commands.
+    return [...(el.children??[])].filter(child=>child.namespaceURI!=='http://www.w3.org/2000/svg');
   });
   const ids=['joystick-zone','mobile-interact-btn',...[...document.querySelectorAll('#action-fan .fan-btn')].map(el=>el.id)];
   const result=[];
@@ -199,4 +265,4 @@ export function controlRects({document,window,wx,plan,backend,viewport,measureCt
   return result;
 }
 
-export {parseScale,applyScale,resolveViewportMinMax};
+export {parseScale,applyScale,parseTransform,applyTransform,resolveViewportMinMax};

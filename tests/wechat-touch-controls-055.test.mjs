@@ -14,6 +14,18 @@ test('touch layout requires the original touch and HUD DOM roots',()=>{
   assert.throws(()=>controlRects(options),/Original touch controls or HUD root missing/);
 });
 
+
+test('source touch transforms support centered interaction pills',()=>{
+  assert.deepEqual(parseTransform('translateX(-50%) scale(0.94)'),[
+    {type:'translate',x:0,y:0,percentX:true},
+    {type:'scale',value:[0.94,0.94]}
+  ]);
+  const rect={x:400,y:100,width:80,height:36},box={x:400,y:100,width:80,height:36};
+  assert.deepEqual(applyTransform(rect,box,'translateX(-50%) scale(0.94)','50% 50%'),{
+    x:361.2,y:101.08,width:75.2,height:33.84
+  });
+  assert.throws(()=>parseTransform('rotate(15deg)'),/Unsupported touch transform/);
+});
 test('source CSS transforms preserve authored scale and transform origin',()=>{
   assert.equal(resolveViewportMinMax('min(42%, 340px)',844),'340px');
   assert.equal(resolveViewportMinMax('min(42%, 340px)',640),'268.8px');
