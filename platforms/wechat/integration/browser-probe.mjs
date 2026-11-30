@@ -15,7 +15,7 @@ try{
  browser=await chromium.launch({headless:true});
  for(const viewport of [{width:844,height:390},{width:640,height:360}]){
   page=await browser.newPage({viewport,deviceScaleFactor:1});
-  const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+  const errors=[];page.on('pageerror',e=>errors.push({name:e?.name??'Error',message:e?.message??String(e),stack:e?.stack??null}));\n  page.on('console',m=>{if(m.type()==='error')errors.push({kind:'console',text:m.text(),location:m.location()});});
   await page.setContent('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;background:black}canvas{display:block;width:100vw;height:100vh}</style>');
   await page.evaluate(({modules,data,wasm,viewport})=>{
    const listeners=new Map(),storage=new Map();let screen;
@@ -53,7 +53,7 @@ try{
   assert.equal(result.playing.phase,'CANVAS_PLAYING_OBSERVED',result.playing.error||result.playing.phase);
   assert.equal(result.playing.syntheticDomStart,false);assert.equal(result.playing.titleOverlay.clicks,1);
   assert.ok(result.playing.canvas.playingReady);assert.ok(result.playing.canvas.playingCallbacks>=30);
-  assert.deepEqual(errors,[]);
+  assert.deepEqual(errors,[],JSON.stringify(errors,null,2));
   await page.evaluate(()=>integrationApp.dispose());assert.equal(await page.evaluate(()=>countWx()),0);
   await page.close();page=null;
  }
