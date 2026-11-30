@@ -49,12 +49,15 @@ try{
   const region=title.titleOverlay.regions.find(r=>r.id==='btn-start');assert.ok(region);
   const tap={identifier:7,clientX:region.x+region.width/2,clientY:region.y+region.height/2};
   await page.evaluate(t=>{emitWx('TouchStart',[t]);emitWx('TouchEnd',[t]);},tap);
-  await page.waitForFunction(()=>['CANVAS_PLAYING_OBSERVED','ERROR','BOOT_TIMEOUT'].includes(integrationApp.state.phase),null,{timeout:45000});\n  await page.waitForTimeout(60);
-  result.playing=await page.evaluate(()=>JSON.parse(JSON.stringify(integrationApp.state)));\n  result.storage=await page.evaluate(()=>getStorageEvidence());
+  await page.waitForFunction(()=>['CANVAS_PLAYING_OBSERVED','ERROR','BOOT_TIMEOUT'].includes(integrationApp.state.phase),null,{timeout:45000});
+  await page.waitForTimeout(60);
+  result.playing=await page.evaluate(()=>JSON.parse(JSON.stringify(integrationApp.state)));
+  result.storage=await page.evaluate(()=>getStorageEvidence());
   await page.screenshot({path:path.join(out,viewport.width+'-playing.png')});
   assert.equal(result.playing.phase,'CANVAS_PLAYING_OBSERVED',result.playing.error||result.playing.phase);
   assert.equal(result.playing.syntheticDomStart,false);assert.equal(result.playing.titleOverlay.clicks,1);
-  assert.ok(result.playing.canvas.playingReady);assert.ok(result.playing.canvas.playingCallbacks>=30);\n  assert.ok(result.storage.writes>0,'Original saveProgress must write through the WeChat storage adapter');
+  assert.ok(result.playing.canvas.playingReady);assert.ok(result.playing.canvas.playingCallbacks>=30);
+  assert.ok(result.storage.writes>0,'Original saveProgress must write through the WeChat storage adapter');
   assert.deepEqual(errors,[],JSON.stringify(errors,null,2));
   await page.evaluate(()=>integrationApp.dispose());assert.equal(await page.evaluate(()=>countWx()),0);
   await page.close();page=null;
