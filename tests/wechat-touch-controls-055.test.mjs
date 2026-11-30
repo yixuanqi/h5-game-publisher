@@ -17,7 +17,7 @@ test('touch layout requires the original touch and HUD DOM roots',()=>{
 
 test('source touch transforms support centered interaction pills',()=>{
   assert.deepEqual(parseTransform('translateX(-50%) scale(0.94)'),[
-    {type:'translate',x:0,y:0,percentX:true},
+    {type:'translate',rawX:'-50%',rawY:'0px'},
     {type:'scale',value:[0.94,0.94]}
   ]);
   const rect={x:400,y:100,width:80,height:36},box={x:400,y:100,width:80,height:36};

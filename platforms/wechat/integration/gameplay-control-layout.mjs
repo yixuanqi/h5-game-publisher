@@ -166,13 +166,13 @@ function parseTransform(transform){
     if(name==='scale'){
       operations.push({type:'scale',value:parseScale('scale('+args+')')});
     }else if(name==='translatex'){
-      operations.push({type:'translate',x:length(args,0),y:0,percentX:/%$/.test(args)});
+      length(args,0);operations.push({type:'translate',rawX:args,rawY:'0px'});
     }else if(name==='translatey'){
-      operations.push({type:'translate',x:0,y:length(args,0),percentY:/%$/.test(args)});
+      length(args,0);operations.push({type:'translate',rawX:'0px',rawY:args});
     }else if(name==='translate'){
       const parts=args.split(/\s*,\s*|\s+/).filter(Boolean);
       if(parts.length<1||parts.length>2)throw Error('Unsupported touch translate '+transform);
-      operations.push({type:'translate',x:length(parts[0],0),y:parts[1]?length(parts[1],0):0,rawX:parts[0],rawY:parts[1]??'0px'});
+      length(parts[0],0);if(parts[1])length(parts[1],0);operations.push({type:'translate',rawX:parts[0],rawY:parts[1]??'0px'});
     }else throw Error('Unsupported touch transform '+transform);
     while(/\s/.test(source[i]??''))i++;
   }
