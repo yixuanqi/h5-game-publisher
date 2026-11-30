@@ -21,9 +21,11 @@ test('source touch transforms support centered interaction pills',()=>{
     {type:'scale',value:[0.94,0.94]}
   ]);
   const rect={x:400,y:100,width:80,height:36},box={x:400,y:100,width:80,height:36};
-  assert.deepEqual(applyTransform(rect,box,'translateX(-50%) scale(0.94)','50% 50%'),{
-    x:361.2,y:101.08,width:75.2,height:33.84
-  });
+  const transformed=applyTransform(rect,box,'translateX(-50%) scale(0.94)','50% 50%');
+  assert.ok(Math.abs(transformed.x-362.4)<1e-9);
+  assert.ok(Math.abs(transformed.y-101.08)<1e-9);
+  assert.ok(Math.abs(transformed.width-75.2)<1e-9);
+  assert.ok(Math.abs(transformed.height-33.84)<1e-9);
   assert.throws(()=>parseTransform('rotate(15deg)'),/Unsupported touch transform/);
 });
 test('source CSS transforms preserve authored scale and transform origin',()=>{
