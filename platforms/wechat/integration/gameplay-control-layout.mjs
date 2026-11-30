@@ -35,6 +35,9 @@ function buildTree(root,{plan,env,measureCtx,pruneChildren}){
     const values=resolved.values;styles.set(el,values);
     const hidden=hiddenAncestor||values.display==='none';
     const style=Object.fromEntries([...layoutKeys].filter(k=>values[k]!==undefined).map(k=>[k,values[k]]));
+    // These two DOM roots are full-screen overlays; make their containing block definite
+    // so descendant min()/max() percentages (for example joystick-zone width) resolve.
+    if(el===root){style.width=env.width+'px';style.height=env.height+'px';}
     const textStyle=Object.fromEntries([...textKeys].filter(k=>values[k]!==undefined).map(k=>[k,values[k]]));
     const children=pruneChildren?pruneChildren(el):[...(el.children??[])];
     const textNodes=[...(el.childNodes??[])].filter(n=>n.nodeType===3&&/[^\t\n\f\r ]/.test(String(n.textContent??'')));
