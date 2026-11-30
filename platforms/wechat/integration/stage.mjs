@@ -10,7 +10,7 @@ const target=fs.realpathSync(targetArg),wasm=fs.realpathSync(wasmArg),license=fs
 const git=(cwd,...args)=>{const p=spawnSync('git',args,{cwd,encoding:'utf8'});assert.equal(p.status,0,p.stderr);return p.stdout.trim();};
 assert.notEqual(target,root);assert.equal(git(target,'rev-parse','HEAD'),'8990651049df1fb09c4b50f88a9b0ffad4768d15');
 assert.equal(git(target,'status','--porcelain','--untracked-files=all'),'');
-const core=['runtime/isolated-window.mjs','layout/box-model.mjs','layout/cascade.mjs','original-entry/css-plan-build.mjs','original-entry/pseudo-element-policy.mjs','runtime/css-declarations.mjs','runtime/css-plan-runtime.mjs','runtime/generated-motion.mjs','ui-layout/css-length.mjs','ui-layout/dom-layout.mjs','ui-layout/text-metrics.mjs','ui-layout/svg-geometry.mjs','ui-layout/taffy-runtime.cjs','ui-paint/box-paint.mjs','ui-paint/svg-paint.mjs','ui-paint/generated-paint.mjs','integration/title-overlay.mjs','integration/css-plan-pack.mjs'];
+const core=['runtime/isolated-window.mjs','runtime/frame-scheduler.mjs','runtime/browser-environment.mjs','layout/box-model.mjs','layout/cascade.mjs','original-entry/css-plan-build.mjs','original-entry/pseudo-element-policy.mjs','runtime/css-declarations.mjs','runtime/css-plan-runtime.mjs','runtime/generated-motion.mjs','ui-layout/css-length.mjs','ui-layout/dom-layout.mjs','ui-layout/text-metrics.mjs','ui-layout/svg-geometry.mjs','ui-layout/taffy-runtime.cjs','ui-paint/box-paint.mjs','ui-paint/svg-paint.mjs','ui-paint/generated-paint.mjs','integration/title-overlay.mjs','integration/css-plan-pack.mjs'];
 for(const rel of core){const from=path.join(root,'platforms/wechat',rel),to=path.join(target,'platforms/wechat',rel);fs.mkdirSync(path.dirname(to),{recursive:true});fs.copyFileSync(from,to);}
 function patch(file,changes){
  const p=path.join(target,'platforms/wechat/canvas-diagnostic',file);let s=fs.readFileSync(p,'utf8');
@@ -33,6 +33,7 @@ patch('build.mjs',[
 ]);
 
 patch('host.mjs',[
+ ["function timerPair(host){\n  const set=typeof host?.setTimeout==='function'?host.setTimeout.bind(host):(typeof setTimeout==='function'?setTimeout:null);\n  const clear=typeof host?.clearTimeout==='function'?host.clearTimeout.bind(host):(typeof clearTimeout==='function'?clearTimeout:null);\n  if(!set||!clear)throw Error('Native timers unavailable');\n  return {set,clear};\n}","function timerPair(host){\n  const nativeSet=typeof host?.setTimeout==='function'?host.setTimeout.bind(host):(typeof setTimeout==='function'?setTimeout:null);\n  const nativeClear=typeof host?.clearTimeout==='function'?host.clearTimeout.bind(host):(typeof clearTimeout==='function'?clearTimeout:null);\n  if(!nativeSet||!nativeClear)throw Error('Native timers unavailable');\n  const pending=new Map();\n  const set=(fn,delay,...args)=>{\n    if(typeof fn!=='function')throw TypeError('Timer callback required');\n    let id;\n    id=nativeSet(()=>{pending.delete(id);fn(...args);},delay);\n    pending.set(id,true);\n    return id;\n  };\n  const clear=id=>{pending.delete(id);return nativeClear(id);};\n  const dispose=()=>{for(const id of pending.keys())nativeClear(id);pending.clear();};\n  return {set,clear,dispose};\n}"],
  ["import {installTouchOverlay} from './touch-overlay.mjs';","import {installTouchOverlay} from './touch-overlay.mjs';\nimport {createTitleOverlay} from '../integration/title-overlay.mjs';\nimport taffy from '../ui-layout/taffy-runtime.cjs';"],
  ['html,layoutPlan,host=globalThis){','html,layoutPlan,host=globalThis,paintPlan){'],
  ['let touch=null;','let touch=null,titleOverlay=null;'],
@@ -40,6 +41,6 @@ patch('host.mjs',[
  ['if(evidence.state.playingReady){','if(evidence.state.playingReady){\n      titleOverlay?.dispose();'],
  ["if(evidence.state.titleReady&&!state.syntheticDomStart){","if(evidence.state.titleReady&&!state.syntheticDomStart){\n      if(titleOverlay){state.phase='TITLE_TOUCH_READY';return;}"],
  ["engine=loadEngine();","if(paintPlan){\n        const backend=await taffy.loadTaffy({host,mode:'wx'});\n        titleOverlay=createTitleOverlay({wx,window,document,screen:canvas.screen,viewport:environment.viewport,plan:paintPlan,backend});\n        state.titleOverlay=titleOverlay.stats;state.domPaint='live-title-start-path';state.layoutBackend='taffy-wasm';state.wxWebAssembly='packaged-path';\n      }\n      engine=loadEngine();"],
- ['touch?.dispose();environment.dispose();','titleOverlay?.dispose();touch?.dispose();environment.dispose();'],
+ ['touch?.dispose();environment.dispose();','titleOverlay?.dispose();touch?.dispose();environment.dispose();timers.dispose();'],
 ]);
 console.log(JSON.stringify({baseline:git(target,'rev-parse','HEAD'),integration:git(root,'rev-parse','HEAD'),stagedFrameworkOnly:true,sourceModified:false}));

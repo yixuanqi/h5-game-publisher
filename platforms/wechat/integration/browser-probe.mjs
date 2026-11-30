@@ -59,7 +59,7 @@ try{
   assert.ok(result.playing.canvas.playingReady);assert.ok(result.playing.canvas.playingCallbacks>=30);
   assert.ok(result.storage.writes>0,'Original saveProgress must write through the WeChat storage adapter');
   assert.deepEqual(errors,[],JSON.stringify(errors,null,2));
-  await page.evaluate(()=>integrationApp.dispose());assert.equal(await page.evaluate(()=>countWx()),0);
+  await page.evaluate(()=>integrationApp.dispose());\n  await page.waitForTimeout(40);\n  assert.deepEqual(errors,[], 'no browser exceptions during or after disposal');\n  assert.equal(await page.evaluate(()=>countWx()),0);
   await page.close();page=null;
  }
  assert.equal(report.results.length,2);report.host='pass';
