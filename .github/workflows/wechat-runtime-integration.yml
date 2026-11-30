@@ -20,7 +20,8 @@ jobs:
           node --check platforms/wechat/integration/stage.mjs
           node --check platforms/wechat/integration/browser-probe.mjs
           node --check platforms/wechat/integration/title-overlay.mjs
-          node --test tests/wechat-title-runtime-055.test.mjs
+          node --check platforms/wechat/integration/css-plan-pack.mjs
+          node --test tests/wechat-title-runtime-055.test.mjs tests/wechat-css-plan-pack-055.test.mjs
       - uses: actions/checkout@v4
         with:
           repository: yixuanqi/h5-game-publisher
