@@ -27,6 +27,27 @@ function ancestorsStyle(el,plan,env){
   }
   return parent;
 }
+function resolveViewportMinMax(value,base){
+  const m=String(value??'').trim().match(/^(min|max)\\((.*)\\)$/i);
+  if(!m)return null;
+  const args=[];let depth=0,start=0;
+  for(let i=0;i<m[2].length;i++){
+    if(m[2][i]==='(')depth++;else if(m[2][i]===')')depth--;
+    else if(m[2][i]===','&&depth===0){args.push(m[2].slice(start,i).trim());start=i+1;}
+  }
+  args.push(m[2].slice(start).trim());
+  if(args.length<2)return null;
+  const values=args.map(token=>{
+    const pct=token.match(/^([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))%$/);
+    if(pct)return base*Number(pct[1])/100;
+    const px=token.match(/^([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))px$/);
+    if(px)return Number(px[1]);
+    const n=Number(token);return finite(n)?n:null;
+  });
+  if(values.some(v=>v===null))return null;
+  const result=m[1].toLowerCase()==='min'?Math.min(...values):Math.max(...values);
+  return finite(result)?result+'px':null;
+}
 function buildTree(root,{plan,env,measureCtx,pruneChildren}){
   const runs=new Map(),styles=new Map();
   function visit(el,parentStyle,hiddenAncestor=false){
@@ -38,6 +59,13 @@ function buildTree(root,{plan,env,measureCtx,pruneChildren}){
     // These two DOM roots are full-screen overlays; make their containing block definite
     // so descendant min()/max() percentages (for example joystick-zone width) resolve.
     if(el===root){style.width=env.width+'px';style.height=env.height+'px';}
+    // The original joystick width is min(42%, 340px). The Taffy bridge cannot
+    // resolve a percentage nested in min() here, so evaluate that authored
+    // expression against its full-screen parent rather than guessing a box.
+    if(el.parentElement?.id==='touch-controls'){
+      const resolvedWidth=resolveViewportMinMax(style.width,env.width);
+      if(resolvedWidth)style.width=resolvedWidth;
+    }
     const textStyle=Object.fromEntries([...textKeys].filter(k=>values[k]!==undefined).map(k=>[k,values[k]]));
     const children=pruneChildren?pruneChildren(el):[...(el.children??[])];
     const textNodes=[...(el.childNodes??[])].filter(n=>n.nodeType===3&&/[^\t\n\f\r ]/.test(String(n.textContent??'')));
@@ -156,4 +184,4 @@ export function controlRects({document,window,wx,plan,backend,viewport,measureCt
   return result;
 }
 
-export {parseScale,applyScale};
+export {parseScale,applyScale,resolveViewportMinMax};
