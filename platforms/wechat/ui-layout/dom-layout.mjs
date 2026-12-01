@@ -8,6 +8,12 @@ export function createLayoutSnapshot(backend,tree,viewport,{rootContainingWidth=
   const props=new Set('display width height min-width min-height max-width max-height column-gap row-gap flex-direction flex-wrap justify-content align-items align-self flex-grow flex-shrink flex-basis grid-template-columns grid-template-rows position top right bottom left padding-top padding-right padding-bottom padding-left margin-top margin-right margin-bottom margin-left border-top-width border-right-width border-bottom-width border-left-width box-sizing aspect-ratio grid-column-start grid-column-end grid-row-start grid-row-end'.split(' '));
   const lengthProps=/^(?:width|height|min-width|min-height|max-width|max-height|column-gap|row-gap|flex-basis|top|right|bottom|left|padding-(?:top|right|bottom|left)|margin-(?:top|right|bottom|left)|border-(?:top|right|bottom|left)-width)$/;
   if(![viewport.width,viewport.height,rootContainingWidth,rootContainingHeight].every(n=>Number.isFinite(n)&&n>=0&&n<=1e6))throw Error('Invalid layout viewport');
+  function absoluteContainingBase(parent,axis){
+    for(let p=parent;p;p=p.layoutParent??p.parent){
+      if(p.style?.position&&p.style.position!=='static')return p.childBases?.[axis];
+    }
+    return undefined;
+  }
   function normalize(p,v,isRoot,parent,style={}){
     if(typeof v!=='string')throw Error('Invalid style '+p);
     v=v.trim();
@@ -25,8 +31,9 @@ export function createLayoutSnapshot(backend,tree,viewport,{rootContainingWidth=
           ? (vertical?viewport.height:viewport.width)
           : isRoot&&!/^(?:flex-basis|column-gap|row-gap|border-)/.test(p)
           ? (vertical?rootContainingHeight:rootContainingWidth)
-          : nestedProperty&&(normalFlow||(style.position==='absolute'&&['relative','absolute','fixed'].includes(parent?.style?.position)))
-            ? parent?.childBases?.[vertical?'height':'width']:undefined;
+          : nestedProperty&&style.position==='absolute'
+            ? absoluteContainingBase(parent,vertical?'height':'width')
+            : nestedProperty&&normalFlow?parent?.childBases?.[vertical?'height':'width']:undefined;
         const px=evaluateCssLength(v,{viewport,percentageBase,safeArea});
         if(px<0&&!/^(?:top|right|bottom|left|margin-)/.test(p))throw Error('Negative resolved length '+p);
         return px+'px';
@@ -236,8 +243,10 @@ export function createLayoutSnapshot(backend,tree,viewport,{rootContainingWidth=
       }
       record.style=s;
       record.stableBlock=stableBlock(s,parent,isRoot);
-      if(record.stableBlock){
-        record.childBases={width:definiteSize(s,'width',isRoot,parent),height:definiteSize(s,'height',isRoot,parent)};
+      if(record.stableBlock||['relative','absolute','fixed'].includes(s.position)){
+        const width=definiteSize(s,'width',isRoot,parent),height=definiteSize(s,'height',isRoot,parent);
+        if(Number.isFinite(width))record.childBases.width=width;
+        if(Number.isFinite(height))record.childBases.height=height;
       }
       // Full-screen fixed roots (HUD/touch overlays) have a definite viewport
       // content box even though fixed positioning is not normal block flow.

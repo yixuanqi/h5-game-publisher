@@ -65,3 +65,17 @@ test('absolute child min/max percentages resolve against a definite fixed root',
  assert.ok(m.log.some(x=>x[0]==='width'&&x[1]==='340px'),'42% of 844px is capped at 340px');
  assert.ok(m.log.some(x=>x[0]==='height'&&x[1]==='241.8px'),'62% of 390px resolves to 241.8px');
 });
+
+
+test('absolute descendants use the nearest positioned ancestor content box through static wrappers',()=>{
+ const root=el(),fan=el(),wrapper=el(),svg={...el(),namespaceURI:'http://www.w3.org/2000/svg',localName:'svg'},m=mock();
+ createLayoutSnapshot(m,{element:root,style:{display:'block',position:'fixed',left:'0px',top:'0px',width:'844px',height:'390px'},children:[
+  {element:fan,style:{display:'flex',position:'relative',width:'60px',height:'60px'},children:[
+   {element:wrapper,style:{display:'block'},children:[
+    {element:svg,style:{display:'block',position:'absolute',width:'calc(100% + 8px)',height:'calc(100% + 8px)'}}
+   ]}
+  ]}
+ ]},{width:844,height:390});
+ assert.ok(m.log.some(x=>x[0]==='width'&&x[1]==='68px'),'SVG width uses the nearest positioned 60px ancestor');
+ assert.ok(m.log.some(x=>x[0]==='height'&&x[1]==='68px'),'SVG height uses the nearest positioned 60px ancestor');
+});
