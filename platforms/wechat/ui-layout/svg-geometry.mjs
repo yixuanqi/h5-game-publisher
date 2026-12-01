@@ -1,6 +1,6 @@
 // Bounded authored SVG object bounds, independent of Chromium DOM geometry.
 // Geometry bounds exclude stroke/filter, matching SVG getBoundingClientRect.
-// Only absolute M/L/H/V/Q/A/Z and untransformed primitive shapes are supported.
+// Only absolute M/L/H/V/Q/C/A/Z and untransformed primitive shapes are supported.
 export const SVG_NS='http://www.w3.org/2000/svg';
 const zero=()=>({x:0,y:0,width:0,height:0});
 const num=/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
@@ -28,6 +28,20 @@ export function pathBounds(d){
    add(x,y);add(nx,ny);
    const point=t=>{const u=1-t;add(u*u*x+2*u*t*cx+t*t*nx,u*u*y+2*u*t*cy+t*t*ny);};
    for(const [a,b,c] of [[x,cx,nx],[y,cy,ny]]){const den=a-2*b+c;if(den!==0){const t=(a-b)/den;if(t>0&&t<1)point(t);}}
+   x=nx;y=ny;continue;
+  }
+  if(cmd==='C'){
+   const x0=x,y0=y,x1=read(),y1=read(),x2=read(),y2=read(),nx=read(),ny=read();
+   add(x0,y0);add(nx,ny);
+   const roots=(p0,p1,p2,p3)=>{
+    const a=-p0+3*p1-3*p2+p3,b=2*(p0-2*p1+p2),c=p1-p0;
+    if(Math.abs(a)<1e-12)return Math.abs(b)<1e-12?[]:[-c/b];
+    const d=b*b-4*a*c;if(d<0)return [];
+    const root=Math.sqrt(d);return [(-b+root)/(2*a),(-b-root)/(2*a)];
+   };
+   const point=t=>{const u=1-t;add(u*u*u*x0+3*u*u*t*x1+3*u*t*t*x2+t*t*t*nx,
+    u*u*u*y0+3*u*u*t*y1+3*u*t*t*y2+t*t*t*ny);};
+   for(const t of [...roots(x0,x1,x2,nx),...roots(y0,y1,y2,ny)])if(t>0&&t<1)point(t);
    x=nx;y=ny;continue;
   }
   if(cmd==='A'){
