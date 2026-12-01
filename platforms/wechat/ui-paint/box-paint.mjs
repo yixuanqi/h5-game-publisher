@@ -490,8 +490,8 @@ function path(ctx,r,round,append=false){
  ctx.arcTo(x,y+h,x,y,round);ctx.arcTo(x,y,x+w,y,round);ctx.closePath();
 }
 function transformedShadow(ctx,s){
- const m=ctx.getTransform?.();
- if(!m||![m.a,m.b,m.c,m.d].every(finite))throw Error('Unsupported Canvas shadow transform matrix');
+ const m=ctx.getTransform?.()??{a:1,b:0,c:0,d:1,e:0,f:0};
+ if(![m.a,m.b,m.c,m.d].every(finite))throw Error('Unsupported Canvas shadow transform matrix');
  const trace=m.a*m.a+m.b*m.b+m.c*m.c+m.d*m.d,det=m.a*m.d-m.b*m.c;
  const disc=Math.max(0,trace*trace-4*det*det);
  const scale=Math.sqrt((trace+Math.sqrt(disc))/2);
