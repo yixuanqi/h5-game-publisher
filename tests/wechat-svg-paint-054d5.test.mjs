@@ -37,3 +37,10 @@ test('SVG paint resolves presentation properties from the live CSS cascade',()=>
  assert.deepEqual(cmd.shapes[0].dash,[4,2]);
  assert.equal(cmd.shapes[0].dashOffset,1);
 });
+
+test('SVG polygon primitives preserve their points and bounds',()=>{
+ const polygon=e('polygon',{points:'14,2 25,8.5 25,19.5 14,26 3,19.5 3,8.5',fill:'#fde047'});
+ const cmd=buildSvgPaintCommand(e('svg',{viewBox:'0 0 28 28'},[polygon]),{x:0,y:0,width:28,height:28});
+ assert.deepEqual(cmd.shapes[0].path,[['M',14,2],['L',25,8.5],['L',25,19.5],['L',14,26],['L',3,19.5],['L',3,8.5],['Z']]);
+ assert.equal(cmd.shapes[0].fill.color,'rgba(253,224,71,1)');
+});

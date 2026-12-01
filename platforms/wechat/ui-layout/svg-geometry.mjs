@@ -75,6 +75,13 @@ function shape(el){
   case 'line':{const x=a('x1'),y=a('y1'),x2=a('x2'),y2=a('y2');return {x:Math.min(x,x2),y:Math.min(y,y2),width:Math.abs(x2-x),height:Math.abs(y2-y)};}
   case 'circle':case 'ellipse':{const rx=a(el.localName==='circle'?'r':'rx'),ry=a(el.localName==='circle'?'r':'ry');if(rx<0||ry<0)throw Error('Invalid SVG radius');return {x:a('cx')-rx,y:a('cy')-ry,width:2*rx,height:2*ry};}
   case 'rect':{const width=a('width'),height=a('height');if(width<0||height<0)throw Error('Invalid SVG rectangle');return {x:a('x'),y:a('y'),width,height};}
+  case 'polygon':case 'polyline':{
+   const raw=String(el.getAttribute('points')??'').trim(),values=raw.split(/[\s,]+/).filter(Boolean).map(number);
+   if(values.length<4||values.length%2)throw Error('Invalid SVG point list');
+   const xs=values.filter((_,i)=>i%2===0),ys=values.filter((_,i)=>i%2===1);
+   const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+   return {x:minX,y:minY,width:maxX-minX,height:maxY-minY};
+  }
   default:throw Error('Unsupported SVG geometry element '+el.localName);
  }
 }

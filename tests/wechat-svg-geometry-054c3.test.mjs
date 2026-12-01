@@ -27,3 +27,9 @@ test('SVG descendants do not allocate Taffy HTML boxes and remain addressable',(
  const snap=createLayoutSnapshot(m,{element:svg,style:{width:'100px',height:'50px'},children:[{element:circle}]},{width:800,height:400});
  assert.equal(alloc,1);assert.equal(snap.nodeCount,2);assert.deepEqual(snap.rect(circle),{x:40,y:15,width:20,height:20});
 });
+
+test('polygon geometry uses authored points rather than a control hull',()=>{
+ const polygon=node('polygon',{points:'14,2 25,8.5 25,19.5 14,26 3,19.5 3,8.5'});
+ const root=node('svg',{viewBox:'0 0 28 28'},[polygon]);
+ assert.deepEqual(svgDescendantRects(root,{x:0,y:0,width:28,height:28}).get(polygon),{x:3,y:2,width:22,height:24});
+});

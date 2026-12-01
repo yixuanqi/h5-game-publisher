@@ -65,6 +65,16 @@ function primitive(e){
   return {path:[['E',x,y,rx,ry,0,0,TAU,0],['Z']],bounds:{x:x-rx,y:y-ry,width:2*rx,height:2*ry}};
  }
  if(kind==='rect'){const x=n('x'),y=n('y'),w=n('width'),h=n('height');if(w<=0||h<=0)throw Error('Invalid SVG rect');return {path:[['R',x,y,w,h]],bounds:{x,y,width:w,height:h}};}
+ if(kind==='polygon'||kind==='polyline'){
+  const values=String(get(e,'points','')).trim().split(/[\s,]+/).filter(Boolean).map(num);
+  if(values.length<4||values.length%2)throw Error('Invalid SVG point list');
+  const xs=values.filter((_,i)=>i%2===0),ys=values.filter((_,i)=>i%2===1);
+  const path=[['M',values[0],values[1]]];
+  for(let i=2;i<values.length;i+=2)path.push(['L',values[i],values[i+1]]);
+  if(kind==='polygon')path.push(['Z']);
+  const x=Math.min(...xs),y=Math.min(...ys),width=Math.max(...xs)-x,height=Math.max(...ys)-y;
+  return {path,bounds:{x,y,width,height}};
+ }
  throw Error('Unsupported SVG shape '+kind);
 }
 function gradient(e){
@@ -118,7 +128,7 @@ export function buildSvgPaintCommand(root,rect,{filter='none',styleOf}={}){
  }
  for(const el of root.children??[]){
   if(tag(el)==='defs')continue;
-  attrs(el,['id','class','d','x1','y1','x2','y2','cx','cy','r','rx','ry','x','y','width','height','fill','stroke','stroke-width','stroke-dasharray','stroke-dashoffset','opacity','fill-opacity','stroke-opacity','fill-rule','stroke-linecap','stroke-linejoin','style']);
+  attrs(el,['id','class','d','points','x1','y1','x2','y2','cx','cy','r','rx','ry','x','y','width','height','fill','stroke','stroke-width','stroke-dasharray','stroke-dashoffset','opacity','fill-opacity','stroke-opacity','fill-rule','stroke-linecap','stroke-linejoin','style']);
   if(el.children?.length||shapes.length>=256)throw Error('Unsupported SVG nested shape');
   const {path,bounds}=primitive(el);
   const computed=styleOf?.(el)??{};
