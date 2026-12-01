@@ -23,3 +23,23 @@ test('replay balances saved canvas state on success and failure',()=>{
  assert.throws(()=>replayBoxPaint(ctx,{schema:1,commands:[list.commands[0],{op:'unknown'}]}),/Unsupported/);assert.equal(depth,0);
  assert.throws(()=>replayBoxPaint(ctx,{schema:1,commands:[list.commands[0]]}),/Unbalanced/);assert.equal(depth,0);
 });
+
+test('authored mobile buttons may paint nested text children',()=>{
+ const button={localName:'button',childNodes:[],children:[],getAttribute(){return null;}};
+ const label={localName:'span',childNodes:[{nodeType:3,textContent:'攻击'}],children:[],getAttribute(){return null;}};
+ const tree={element:button,style:{display:'flex',position:'absolute',width:'64px',height:'64px'},
+  textStyle:{'font-family':'serif'},paintStyle:{background:'radial-gradient(circle, #333333, #111111)',
+  'border-radius':'50%','border-bottom-style':'solid','border-bottom-width':'1px','border-bottom-color':'#fde047',appearance:'none','z-index':'1'},
+  children:[{element:label,style:{display:'block'},textStyle:{'font-family':'serif'},paintStyle:{},children:[]}]};
+ const snapshot={rect(el){return el===button?{x:10,y:10,width:64,height:64}:{x:28,y:34,width:28,height:16};}};
+ const list=buildBoxPaintList(tree,snapshot,{stacking:true,crossAncestor:true,staticViewport:{x:0,y:0,width:320,height:180},
+  textRunOf:el=>el===label?{text:'攻击',font:'16px serif',lang:'zh-CN',letterSpacing:0,width:28,height:16,baseline:12}:null});
+ assert.ok(list.commands.length>0);
+});
+test('canvas placeholders preserve their CSS box without requiring a raster source',()=>{
+ const element={localName:'canvas',childNodes:[],children:[],getAttribute(){return null;}};
+ const tree={element,style:{display:'block',width:'100px',height:'40px'},textStyle:{},paintStyle:{background:'#101820'},children:[],canvasPlaceholder:true};
+ const snapshot={rect(){return {x:4,y:5,width:100,height:40};}};
+ const list=buildBoxPaintList(tree,snapshot);
+ assert.ok(list.commands.some(c=>c.op==='fill'));
+});

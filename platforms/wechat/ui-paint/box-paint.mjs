@@ -338,12 +338,15 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
   if(layout.display==='none')return;
   const hasText=Array.from(n.element.childNodes??[]).some(x=>x.nodeType===3&&/[^\t\n\f\r ]/.test(String(x.textContent??'')));
   const button=n.element.localName==='button';
-  // Explicit author-painted buttons: no substitution of browser reference geometry.
-  const authoredControl=bounded&&button&&s.appearance===undefined&&s.background!==undefined&&s['border-bottom-style']!==undefined&&s['border-radius']!==undefined&&n.textStyle?.['font-family']!==undefined;
-  const controlDisplay=['block','inline-block'].includes(layout.display)||(authoredControl&&layout.display===undefined);
+  // Buttons with nested spans/SVG are painted as a box followed by their live
+  // child nodes; only direct text needs a text-run provider on the button.
+  const hasButtonContent=hasText||(n.children??[]).some(child=>child.style?.display!=='none');
+  const authoredControl=bounded&&button&&(s.appearance===undefined||s.appearance==='none')&&s.background!==undefined&&s['border-bottom-style']!==undefined&&s['border-radius']!==undefined&&n.textStyle?.['font-family']!==undefined;
+  const controlDisplay=['block','inline-block','flex','inline-flex'].includes(layout.display)||(authoredControl&&layout.display===undefined);
   const svg=n.element.namespaceURI==='http://www.w3.org/2000/svg'&&n.element.localName==='svg';
-  if((n.element.namespaceURI==='http://www.w3.org/2000/svg'&&(!svg||typeof svgCommandOf!=='function'))||['img','canvas','video','input','textarea'].includes(n.element.localName)||
-     (button&&(!hasText||typeof textRunOf!=='function'||(s.appearance!=='none'&&!authoredControl)||!controlDisplay)))throw Error('Unsupported replaced or control paint');
+  const replaced=['img','video','input','textarea'].includes(n.element.localName)||(n.element.localName==='canvas'&&!n.canvasPlaceholder);
+  if((n.element.namespaceURI==='http://www.w3.org/2000/svg'&&(!svg||typeof svgCommandOf!=='function'))||replaced||
+     (button&&(!hasButtonContent||(hasText&&typeof textRunOf!=='function')||(s.appearance!=='none'&&!authoredControl)||!controlDisplay)))throw Error('Unsupported replaced or control paint');
   if(hasText&&typeof textRunOf!=='function')throw Error('Unsupported text paint');
   if(s.appearance!==undefined&&s.appearance!=='none')throw Error('Unsupported native appearance');
   if(s.filter!==undefined&&s.filter!=='none'&&!svg)throw Error('Unsupported non-SVG filter');

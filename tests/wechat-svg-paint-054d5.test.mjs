@@ -7,7 +7,7 @@ const r={x:10,y:20,width:100,height:100};
 test('authored absolute SVG paths retain subpaths, quadratic control and arc conversion',()=>{
  assert.deepEqual(svgPathCommands('M 0 0 Q 10 20 20 0 H 30 V 10 Z M 1 2 L 3 4'),[['M',0,0],['Q',10,20,20,0],['L',30,0],['L',30,10],['Z'],['M',1,2],['L',3,4]]);
  const a=svgPathCommands('M 0 0 A 10 10 0 0 1 20 0')[1];assert.equal(a[0],'E');assert.ok(Math.abs(a[1]-10)<1e-8&&Math.abs(a[2])<1e-8&&Math.abs(a[7]-Math.PI*2)<1e-8);
- assert.throws(()=>svgPathCommands('M 0 0 C 1 2 3 4 5 6'),/Unsupported SVG path/);
+ assert.deepEqual(svgPathCommands('M 0 0 C 1 2 3 4 5 6'),[['M',0,0],['C',1,2,3,4,5,6]]);
 });
 test('object bounding box radial stops, meet viewport, dash and opacity',()=>{
  const grad=e('radialgradient',{id:'g',cx:'50%',cy:'54%',r:'50%'},[e('stop',{offset:'0%','stop-color':'#f59e0b','stop-opacity':'.42'}),e('stop',{offset:'100%','stop-color':'#000','stop-opacity':'0'})]);
@@ -27,4 +27,13 @@ test('SVG vector command uses outer box snapshot, not HTML descendants, and repl
  const ctx={globalAlpha:1,save(){depth++;},restore(){depth--;},beginPath(){},rect(){},clip(){},transform(){},ellipse(){},closePath(){},fill(){filled++;}};
  replayBoxPaint(ctx,list,{replaySvg:replaySvgPaint});assert.equal(depth,0);assert.equal(filled,1);
  assert.throws(()=>replayBoxPaint(ctx,list),/Unsupported SVG replay/);assert.equal(depth,0);
+});
+
+test('SVG paint resolves presentation properties from the live CSS cascade',()=>{
+ const root=e('svg',{viewBox:'0 0 24 24'},[e('circle',{cx:'12',cy:'12',r:'8',class:'charge'})]);
+ const cmd=buildSvgPaintCommand(root,{x:0,y:0,width:24,height:24},{styleOf:()=>({fill:'none',stroke:'#fde047','stroke-width':'2px','stroke-dasharray':'4 2','stroke-dashoffset':'1px',opacity:'0.8'})});
+ assert.equal(cmd.shapes[0].stroke,'rgba(253,224,71,1)');
+ assert.equal(cmd.shapes[0].width,2);
+ assert.deepEqual(cmd.shapes[0].dash,[4,2]);
+ assert.equal(cmd.shapes[0].dashOffset,1);
 });

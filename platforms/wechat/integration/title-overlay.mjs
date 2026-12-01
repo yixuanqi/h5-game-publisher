@@ -125,3 +125,124 @@ export function createTitleOverlay({wx,window,document,screen,viewport,plan,back
  }
  return {draw,stats,dispose(){if(disposed)return;disposed=true;detach();frame=null;surface=null;}};
 }
+
+
+// Live mobile gameplay overlays. Both trees are painted from the original
+// DOM/CSS state; the touch router remains a separate input-only adapter.
+const gameplayIgnored=new Set([
+ ...nonVisual,'contain','will-change','cursor','user-select','touch-action',
+ '-webkit-user-select','-webkit-touch-callout','-webkit-tap-highlight-color',
+ '-webkit-text-size-adjust','overscroll-behavior','outline','outline-color',
+ 'outline-style','outline-width'
+]);
+function gameplaySafeArea(wx,viewport){
+ let info={};try{info=wx.getWindowInfo?.()??wx.getSystemInfoSync?.()??{};}catch{}
+ const a=info.safeArea;if(!a)return {top:0,right:0,bottom:0,left:0};
+ const width=Number(info.windowWidth??info.screenWidth??viewport.width);
+ const height=Number(info.windowHeight??info.screenHeight??viewport.height);
+ return {top:Math.max(0,Number(a.top)||0),right:Math.max(0,width-(Number(a.right)||width)),
+  bottom:Math.max(0,height-(Number(a.bottom)||height)),left:Math.max(0,Number(a.left)||0)};
+}
+function buildLiveGameplayRoot({document,root,plan,backend,env,measure,safeArea}){
+ const cache=new Map(),runs=new Map(),generated=new Map(),nodes=[],svgNodes=[];
+ function resolve(el){
+  if(cache.has(el))return cache.get(el);
+  const parent=el.parentElement?resolve(el.parentElement):{};
+  const result=resolvePlanStyle(plan,el,env,parent);
+  if(result.unsupportedSelectors.length)throw Error('Unsupported gameplay selector '+JSON.stringify(result.unsupportedSelectors)+' on '+(el.id||el.localName));
+  cache.set(el,result.values);return result.values;
+ }
+ let outside=false;
+ for(let p=root.parentElement;p;p=p.parentElement)outside||=fixed(resolve(p));
+ function visit(el,hiddenAncestor=false,vectorChild=false){
+  const values=resolve(el),style={},textStyle={},paintStyle={};
+  const hidden=hiddenAncestor||values.display==='none';
+  const vector=el.namespaceURI==='http://www.w3.org/2000/svg';
+  for(const [k,v] of Object.entries(values)){
+   if(layoutKeys.has(k))style[k]=v;
+   else if(textKeys.has(k))textStyle[k]=v;
+   else if(paintKeys.has(k))paintStyle[k]=v;
+   else if(hidden||vectorChild||k.startsWith('--')||gameplayIgnored.has(k)||
+     (k==='appearance'&&v==='auto'&&el.localName==='button'))continue;
+   else throw Error('Unmapped live gameplay style '+k+' on '+(el.id||el.localName));
+  }
+  if(el===root){style.width=env.width+'px';style.height=env.height+'px';}
+  const text=hidden?null:directTextRun(el);
+  if(text&&['inline-flex','inline-grid'].includes(style.display))style.display='block';
+  if(el.localName==='button'&&style.display==='inline-flex')style.display='flex';
+  const n={element:el,style,textStyle,paintStyle,establishesFixedContainingBlock:fixed(values),
+   fixedAncestorOutsideTree:outside,children:[],...(el.localName==='canvas'?{canvasPlaceholder:true}:{})};
+  nodes.push(n);
+  if(vector)svgNodes.push(el);
+  if(!hidden&&!vectorChild){
+   if(text)runs.set(el,measure({...textDescriptor(text,textStyle,env),lang:lang(el)}));
+   if(!vector){
+    for(const pseudo of ['before','after']){
+     const item=resolveGeneratedContent(plan,el,env,values,pseudo);
+     if(item){const m=measure({...textDescriptor(item.text,item.style,env),lang:lang(el)});const a=generated.get(el)??[];a.push({item,m});generated.set(el,a);}
+    }
+   }
+  }
+  const children=el.localName==='canvas'?[]:[...el.children];
+  n.children=children.map(c=>visit(c,hidden,vectorChild||vector)).filter(Boolean);
+  return n;
+ }
+ const tree=visit(root);
+ const snapshot=createLayoutSnapshot(backend,tree,env,{safeArea,measureSingleLine:({element})=>runs.get(element)});
+ const list=buildBoxPaintList(tree,snapshot,{
+  stacking:true,crossAncestor:true,staticViewport:{x:0,y:0,width:env.width,height:env.height},
+  textRunOf:el=>runs.get(el),
+  svgCommandOf:(el,rect)=>buildSvgPaintCommand(el,rect,{filter:cache.get(el)?.filter??'none',styleOf:child=>resolve(child)}),
+  generatedCommandsOf:(n,r,inner)=>(generated.get(n.element)??[]).map(x=>generatedTextCommand(x.item,inner,x.m))
+ });
+ return {root,tree,snapshot,list,nodeCount:nodes.length,textCount:runs.size,
+  generatedCount:[...generated.values()].reduce((n,a)=>n+a.length,0),svgCount:svgNodes.length,
+  canvasPlaceholders:nodes.filter(n=>n.canvasPlaceholder).length,
+  zIndex:Number(cache.get(root)?.['z-index']??0)};
+}
+export function buildLiveGameplayFrame({document,plan,backend,env,measure,wx}){
+ const roots=['hud','touch-controls'].map(id=>document.getElementById(id));
+ if(roots.some(root=>!root))throw Error('Original HUD and touch-controls roots required');
+ const safeArea=gameplaySafeArea(wx,env);
+ const frames=roots.map(root=>buildLiveGameplayRoot({document,root,plan,backend,env,measure,safeArea}));
+ frames.sort((a,b)=>a.zIndex-b.zIndex);
+ return {frames,stats:{
+  rootIds:frames.map(f=>f.root.id),nodeCount:frames.reduce((n,f)=>n+f.nodeCount,0),
+  textCount:frames.reduce((n,f)=>n+f.textCount,0),generatedCount:frames.reduce((n,f)=>n+f.generatedCount,0),
+  svgCount:frames.reduce((n,f)=>n+f.svgCount,0),canvasPlaceholders:frames.reduce((n,f)=>n+f.canvasPlaceholders,0),
+  paintCommands:frames.reduce((n,f)=>n+f.list.commands.length,0)
+ }};
+}
+export function createGameplayOverlay({wx,window,document,screen,viewport,plan,backend}){
+ if(typeof wx.createOffscreenCanvas!=='function')throw Error('Independent WX offscreen surface required');
+ const createSurface=(width,height)=>{const c=wx.createOffscreenCanvas({type:'2d',width,height});if(!c||c===screen)throw Error('Invalid independent gameplay UI surface');return c;};
+ const measureSurface=createSurface(1,1),measureCtx=measureSurface.getContext('2d');
+ if(!measureCtx)throw Error('Gameplay UI Canvas text metrics context unavailable');
+ let surface=null,frame=null,key='',disposed=false;
+ const stats={active:false,draws:0,layoutBuilds:0,nodeCount:0,textCount:0,generatedCount:0,
+  svgCount:0,canvasPlaceholders:0,paintCommands:0,rootIds:[],viewport:null};
+ const active=()=>!disposed&&document.body.dataset.gameState==='playing';
+ function draw(){
+  if(!active()){stats.active=false;frame=null;surface=null;key='';return;}
+  const {width,height}=viewport.state,env={width,height,pointer:'coarse'};
+  if(!Number.isInteger(width)||!Number.isInteger(height)||width<320||height<180||width*height>1048576)throw Error('Unsupported gameplay UI viewport');
+  const roots=['hud','touch-controls'].map(id=>document.getElementById(id));
+  const ancestors=roots.map(root=>{const out=[];for(let p=root?.parentElement;p;p=p.parentElement)out.push([p.id,p.className,p.getAttribute?.('style'),p.getAttribute?.('data-game-state')]);return out;});
+  const next=JSON.stringify([width,height,document.body.className,document.body.getAttribute('style'),ancestors,roots.map(r=>r?.outerHTML)]);
+  if(next!==key){
+   const built=buildLiveGameplayFrame({document,plan,backend,env,wx,measure:d=>measureCanvasRun(measureCtx,d)});
+   const layer=createSurface(width,height),ctx=layer.getContext('2d');
+   if(!ctx)throw Error('Gameplay UI paint context unavailable');
+   ctx.clearRect(0,0,width,height);
+   for(const item of built.frames)replayBoxPaint(ctx,item.list,{createSurface,replaySvg:replaySvgPaint});
+   frame=built;surface=layer;key=next;stats.layoutBuilds++;
+   Object.assign(stats,built.stats,{viewport:{width,height}});
+  }
+  const ctx=screen.getContext('2d');if(!ctx||!surface)throw Error('Gameplay UI screen surface unavailable');
+  ctx.save();
+  try{ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.shadowBlur=0;ctx.drawImage(surface,0,0,screen.width,screen.height);}
+  finally{ctx.restore();}
+  stats.active=true;stats.draws++;
+ }
+ return {draw,stats,dispose(){if(disposed)return;disposed=true;frame=null;surface?.close?.();surface=null;measureSurface.close?.();stats.active=false;}};
+}

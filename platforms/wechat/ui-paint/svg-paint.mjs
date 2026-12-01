@@ -36,6 +36,7 @@ export function svgPathCommands(d){
   if(cmd==='V'){line(x,read());continue;}
   if(cmd==='Z'){add('Z');x=sx;y=sy;cmd='';continue;}
   if(cmd==='Q'){const a=read(),b=read(),nx=read(),ny=read();add('Q',a,b,nx,ny);x=nx;y=ny;continue;}
+  if(cmd==='C'){const a=read(),b=read(),c=read(),d=read(),nx=read(),ny=read();add('C',a,b,c,d,nx,ny);x=nx;y=ny;continue;}
   if(cmd==='A'){
    let rx=Math.abs(read()),ry=Math.abs(read());const phi=read()*Math.PI/180,large=read(),sweep=read(),nx=read(),ny=read();
    if(![0,1].includes(large)||![0,1].includes(sweep))throw Error('Invalid SVG arc flag');
@@ -101,9 +102,9 @@ export function parseSvgFilter(value='none'){
  if(!lengths.every(v=>Number.isFinite(v)&&Math.abs(v)<=128)||sigma<0)throw Error('Invalid SVG drop-shadow length');
  return {dx,dy,sigma,color:rgba(colors[0])};
 }
-export function buildSvgPaintCommand(root,rect,{filter='none'}={}){
+export function buildSvgPaintCommand(root,rect,{filter='none',styleOf}={}){
  if(tag(root)!=='svg'||![rect?.x,rect?.y,rect?.width,rect?.height].every(finite)||rect.width<=0||rect.height<=0)throw Error('Invalid SVG viewport');
- attrs(root,['class','id','xmlns','viewbox','preserveaspectratio','width','height','aria-hidden']);
+ attrs(root,['class','id','xmlns','viewbox','preserveaspectratio','width','height','aria-hidden','style']);
  const view=String(get(root,'viewBox','')).trim().split(/[\s,]+/).map(num);
  if(view.length!==4||view[2]<=0||view[3]<=0)throw Error('Unsupported SVG viewBox');
  const [vx,vy,vw,vh]=view,aspect=get(root,'preserveAspectRatio','xMidYMid meet');
@@ -117,22 +118,25 @@ export function buildSvgPaintCommand(root,rect,{filter='none'}={}){
  }
  for(const el of root.children??[]){
   if(tag(el)==='defs')continue;
-  attrs(el,['id','d','x1','y1','x2','y2','cx','cy','r','rx','ry','x','y','width','height','fill','stroke','stroke-width','stroke-dasharray','opacity','fill-opacity','stroke-opacity','fill-rule','stroke-linecap','stroke-linejoin']);
+  attrs(el,['id','d','x1','y1','x2','y2','cx','cy','r','rx','ry','x','y','width','height','fill','stroke','stroke-width','stroke-dasharray','stroke-dashoffset','opacity','fill-opacity','stroke-opacity','fill-rule','stroke-linecap','stroke-linejoin','style']);
   if(el.children?.length||shapes.length>=256)throw Error('Unsupported SVG nested shape');
   const {path,bounds}=primitive(el);
-  const opacity=unit(get(el,'opacity','1')),fillOpacity=unit(get(el,'fill-opacity','1')),strokeOpacity=unit(get(el,'stroke-opacity','1'));
-  const fv=get(el,'fill','black'),sv=get(el,'stroke','none'),url=String(fv).match(/^url\(#([\w-]+)\)$/);
+  const computed=styleOf?.(el)??{};
+  const value=(name,fallback)=>{let v=computed[name]??get(el,name,fallback);if(v==='currentColor')v=computed.color??get(el,'color','black');return v;};
+  const scalar=v=>num(String(v).trim().replace(/px$/,''));
+  const opacity=unit(value('opacity','1')),fillOpacity=unit(value('fill-opacity','1')),strokeOpacity=unit(value('stroke-opacity','1'));
+  const fv=value('fill','black'),sv=value('stroke','none'),url=String(fv).match(/^url\(#([\w-]+)\)$/);
   let fill=null;
   if(url){if(!bounds||!defs.has(url[1])||fillOpacity!==1)throw Error('Unsupported SVG gradient geometry');fill={gradient:defs.get(url[1]),bounds};}
   else if(fv!=='none')fill={color:rgba(fv,fillOpacity)};
-  const stroke=sv==='none'?null:rgba(sv,strokeOpacity),width=num(get(el,'stroke-width','1'));
-  const dashRaw=get(el,'stroke-dasharray','none'),dash=dashRaw==='none'?[]:dashRaw.trim().split(/[\s,]+/).map(num);
-  const rule=get(el,'fill-rule','nonzero'),cap=get(el,'stroke-linecap','butt'),join=get(el,'stroke-linejoin','miter');
-  if(width<0||dash.length>64||dash.some(v=>v<0)||!['evenodd','nonzero'].includes(rule)||!['butt','round','square'].includes(cap)||!['miter','round','bevel'].includes(join))throw Error('Invalid SVG stroke or fill');
-  // A line has no fill area. Nontrivial fill+stroke opacity needs isolation.
+  const stroke=sv==='none'?null:rgba(sv,strokeOpacity),width=scalar(value('stroke-width','1'));
+  const dashRaw=value('stroke-dasharray','none'),dash=dashRaw==='none'?[]:dashRaw.trim().split(/[\s,]+/).map(scalar);
+  const dashOffset=scalar(value('stroke-dashoffset','0'));
+  const rule=value('fill-rule','nonzero'),cap=value('stroke-linecap','butt'),join=value('stroke-linejoin','miter');
+  if(width<0||dash.length>64||dash.some(v=>v<0)||!Number.isFinite(dashOffset)||!['evenodd','nonzero'].includes(rule)||!['butt','round','square'].includes(cap)||!['miter','round','bevel'].includes(join))throw Error('Invalid SVG stroke or fill');
   if(tag(el)==='line')fill=null;
   if(opacity<1&&fill&&stroke&&width>0)throw Error('Unsupported SVG shape group opacity');
-  shapes.push({path,fill,stroke,width,dash:dash.every(v=>v===0)?[]:dash,rule,cap,join,opacity});
+  shapes.push({path,fill,stroke,width,dash:dash.every(v=>v===0)?[]:dash,dashOffset,rule,cap,join,opacity});
  }
  const effect=parseSvgFilter(filter);
  return {op:'svg',rect:{...rect},matrix:[sx,0,0,sy,x-vx*sx,y-vy*sy],shapes,...(effect?{filter:effect}:{})};
@@ -148,9 +152,9 @@ function replayVector(ctx,c){
    try{
     ctx.globalAlpha*=unit(s.opacity);ctx.beginPath();
     for(const [op,...a] of s.path){
-     const arity={M:2,L:2,Q:4,E:8,R:4,Z:0}[op];
+     const arity={M:2,L:2,Q:4,C:6,E:8,R:4,Z:0}[op];
      if(arity===undefined||a.length!==arity||!a.every(finite))throw Error('Invalid SVG path instruction');
-     if(op==='M')ctx.moveTo(...a);else if(op==='L')ctx.lineTo(...a);else if(op==='Q')ctx.quadraticCurveTo(...a);else if(op==='E'){if(a[2]<=0||a[3]<=0||![0,1].includes(a[7]))throw Error('Invalid SVG arc instruction');ctx.ellipse(...a.slice(0,7),!!a[7]);}else if(op==='R')ctx.rect(...a);else ctx.closePath();
+     if(op==='M')ctx.moveTo(...a);else if(op==='L')ctx.lineTo(...a);else if(op==='Q')ctx.quadraticCurveTo(...a);else if(op==='C')ctx.bezierCurveTo(...a);else if(op==='E'){if(a[2]<=0||a[3]<=0||![0,1].includes(a[7]))throw Error('Invalid SVG arc instruction');ctx.ellipse(...a.slice(0,7),!!a[7]);}else if(op==='R')ctx.rect(...a);else ctx.closePath();
     }
     if(s.fill){
      if(s.fill.gradient){
@@ -165,7 +169,7 @@ function replayVector(ctx,c){
      }else{ctx.fillStyle=rgba(s.fill.color);ctx.fill(s.rule);}
     }
     if(s.stroke&&s.width>0){
-     ctx.strokeStyle=rgba(s.stroke);ctx.lineWidth=s.width;ctx.lineCap=s.cap;ctx.lineJoin=s.join;ctx.miterLimit=4;
+     ctx.strokeStyle=rgba(s.stroke);ctx.lineWidth=s.width;ctx.lineCap=s.cap;ctx.lineJoin=s.join;if('lineDashOffset' in ctx)ctx.lineDashOffset=s.dashOffset??0;else if(s.dashOffset)throw Error('Unsupported SVG dash offset API');ctx.miterLimit=4;
      if(typeof ctx.setLineDash==='function')ctx.setLineDash(s.dash);
      else if(s.dash.length)throw Error('Unsupported SVG dash API');
      ctx.stroke();
