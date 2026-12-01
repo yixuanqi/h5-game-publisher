@@ -166,6 +166,10 @@ function buildLiveGameplayRoot({document,root,plan,backend,env,measure,safeArea}
      (k==='appearance'&&v==='auto'&&el.localName==='button'))continue;
    else throw Error('Unmapped live gameplay style '+k+' on '+(el.id||el.localName));
   }
+  for(const side of ['top','right','bottom','left']){
+   const borderStyle=paintStyle['border-'+side+'-style']??'none';
+   if(borderStyle==='none'||borderStyle==='hidden')style['border-'+side+'-width']='0px';
+  }
   if(el===root){style.width=env.width+'px';style.height=env.height+'px';}
   const text=hidden?null:directTextRun(el);
   // Text-only flex controls are measured and painted as text leaves. Blockify

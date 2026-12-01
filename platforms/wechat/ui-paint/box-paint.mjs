@@ -162,18 +162,22 @@ function borderInfo(layout,s,r,round,authoredControls=false){
   const w=Number.parseFloat(v);if(!Number.isFinite(w)||w<0||w>1e6)throw Error('Invalid border width');
   return w;
  });
- const colors=widths.map((w,i)=>{
-  if(!w)return null;
-  if(s['border-'+sides[i]+'-style']!=='solid')throw Error('Unsupported border style');
-  return color(s['border-'+sides[i]+'-color']);
+ const styles=widths.map((w,i)=>{
+  const style=s['border-'+sides[i]+'-style']??'none';
+  if(!w||style==='none'||style==='hidden'){widths[i]=0;return 'none';}
+  if(!['solid','dashed','dotted'].includes(style))throw Error('Unsupported border style '+style);
+  return style;
  });
+ const colors=widths.map((w,i)=>w?color(s['border-'+sides[i]+'-color']):null);
  const [t,right,b,l]=widths;
  const inner={x:r.x+l,y:r.y+t,width:r.width-l-right,height:r.height-t-b};
  if(inner.width<0||inner.height<0)throw Error('Unsupported collapsed border box');
- const uniform=widths.every(w=>w===t)&&colors.every(c=>c===colors[0]);
- const roundedBottom=!!(authoredControls&&round&&b>0&&!t&&!right&&!l&&b<=round&&inner.height>=round);
+ const uniform=widths.every(w=>w===t)&&colors.every(c=>c===colors[0])&&(t===0||styles.every(v=>v===styles[0]));
+ const style=t===0?'solid':styles[0];
+ const roundedBottom=!!(authoredControls&&round&&b>0&&!t&&!right&&!l&&b<=round&&inner.height>=round&&styles[2]==='solid');
  if(round&&widths.some(Boolean)&&!uniform&&!roundedBottom)throw Error('Unsupported nonuniform rounded border');
- return {widths,colors,inner,roundedBottom,innerRadius:Math.min(Math.max(0,round-t),inner.width/2,inner.height/2),uniform};
+ if(!uniform&&widths.some(Boolean)&&styles.some((v,i)=>widths[i]&&v!=='solid'))throw Error('Unsupported nonuniform dashed border');
+ return {widths,colors,styles,style,inner,roundedBottom,innerRadius:Math.min(Math.max(0,round-t),inner.width/2,inner.height/2),uniform};
 }
 function radius(v,r){
  v=String(v??'0').trim();if(v==='0')return 0;
@@ -412,7 +416,7 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
    for(const shadow of shadows.filter(v=>v.inset))commands.push({op:'insetShadow',rect:r,radius:round,shadow});
   }
   if(border.widths.some(Boolean)){
-   if(border.uniform)commands.push({op:'ring',rect:r,radius:round,inner:border.inner,innerRadius:border.innerRadius,color:border.colors[0]});
+   if(border.uniform)commands.push({op:'ring',rect:r,radius:round,inner:border.inner,innerRadius:border.innerRadius,color:border.colors[0],style:border.style,borderWidth:border.widths[0]});
    else if(border.roundedBottom)commands.push({op:'bottomRing',rect:r,radius:round,inner:border.inner,color:border.colors[2]});
    else{
     // Only nonoverlapping single-side borders or identical colors are safe.
@@ -665,9 +669,23 @@ export function replayBoxPaint(ctx,list,{createSurface,replaySvg}={}){
    }else if(c.op==='ring'){
     const i=c.inner;
     if(!i||!['x','y','width','height'].every(k=>finite(i[k]))||i.width<0||i.height<0||!finite(c.innerRadius)||c.innerRadius<0||c.innerRadius>Math.min(i.width,i.height)/2||i.x<r.x||i.y<r.y||i.x+i.width>r.x+r.width+1e-6||i.y+i.height>r.y+r.height+1e-6)throw Error('Invalid border ring');
-    path(ctx,r,c.radius);if(i.width&&i.height)path(ctx,i,c.innerRadius,true);
-    ctx.fillStyle=color(c.color);ctx.fill('evenodd');
-   }else{const fill=color(c.color);path(ctx,r,c.radius);ctx.fillStyle=fill;ctx.fill();}
+    if(c.style==='dashed'||c.style==='dotted'){
+     const w=c.borderWidth;
+     if(!finite(w)||w<=0||typeof ctx.setLineDash!=='function')throw Error('Invalid dashed border ring');
+     const inset=w/2,center={x:r.x+inset,y:r.y+inset,width:r.width-w,height:r.height-w};
+     if(center.width<0||center.height<0)throw Error('Collapsed dashed border ring');
+     ctx.save();
+     try{
+      ctx.lineWidth=w;ctx.strokeStyle=color(c.color);ctx.lineJoin='round';
+      ctx.lineCap=c.style==='dotted'?'round':'butt';ctx.lineDashOffset=0;
+      ctx.setLineDash(c.style==='dotted'?[0,2*w]:[3*w,3*w]);
+      path(ctx,center,Math.max(0,c.radius-inset));ctx.stroke();
+     }finally{ctx.restore();}
+    }else{
+     path(ctx,r,c.radius);if(i.width&&i.height)path(ctx,i,c.innerRadius,true);
+     ctx.fillStyle=color(c.color);ctx.fill('evenodd');
+    }
+}else{const fill=color(c.color);path(ctx,r,c.radius);ctx.fillStyle=fill;ctx.fill();}
   }
   if(depth)throw Error('Unbalanced paint clips');
  }finally{while(depth>0){ctx.restore();depth--;}ctx.restore();}

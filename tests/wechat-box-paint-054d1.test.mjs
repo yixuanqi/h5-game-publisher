@@ -108,3 +108,23 @@ test('fractional CSS border widths remain fractional in Canvas paint geometry',(
  assert.ok(Math.abs(ring.inner.width-96.4)<1e-9);
  assert.ok(Math.abs(ring.inner.height-46.4)<1e-9);
 });
+
+
+test('dashed and dotted rounded borders replay as Canvas strokes',()=>{
+ for(const style of ['dashed','dotted']){
+  const styleMap={};
+  for(const side of ['top','right','bottom','left']){
+   styleMap['border-'+side+'-style']=style;
+   styleMap['border-'+side+'-color']='#d8cfb8';
+  }
+  const tree={element:el(),style:{display:'block','border-top-width':'1px','border-right-width':'1px','border-bottom-width':'1px','border-left-width':'1px'},paintStyle:{background:'transparent','border-radius':'50%',...styleMap},children:[]};
+  const list=buildBoxPaintList(tree,snap);
+  const ring=list.commands.find(c=>c.op==='ring');
+  assert.equal(ring.style,style);
+  let strokes=0,dashes=[];
+  const ctx={save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},arcTo(){},closePath(){},stroke(){strokes++;},setLineDash(v){dashes=v;}};
+  replayBoxPaint(ctx,list);
+  assert.equal(strokes,1);
+  assert.ok(dashes.length>0);
+ }
+});
