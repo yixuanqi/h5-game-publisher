@@ -55,3 +55,13 @@ test('absolute text button preserves fixed height and measures intrinsic width',
  assert.ok(m.log.some(x=>x[0]==='height'&&x[1]==='36px'),'authored fixed button height must be preserved');
  assert.ok(m.log.some(x=>x[0]==='position'&&x[1]==='absolute'));
 });
+
+
+test('absolute child min/max percentages resolve against a definite fixed root',()=>{
+ const root=el(),joystick=el(),m=mock();
+ createLayoutSnapshot(m,{element:root,style:{display:'block',position:'fixed',left:'0px',top:'0px',width:'844px',height:'390px'},children:[
+  {element:joystick,style:{display:'block',position:'absolute',width:'min(42%, 340px)',height:'min(62%, 275px)'}}
+ ]},{width:844,height:390});
+ assert.ok(m.log.some(x=>x[0]==='width'&&x[1]==='340px'),'42% of 844px is capped at 340px');
+ assert.ok(m.log.some(x=>x[0]==='height'&&x[1]==='241.8px'),'62% of 390px resolves to 241.8px');
+});

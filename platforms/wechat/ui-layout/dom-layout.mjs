@@ -25,7 +25,8 @@ export function createLayoutSnapshot(backend,tree,viewport,{rootContainingWidth=
           ? (vertical?viewport.height:viewport.width)
           : isRoot&&!/^(?:flex-basis|column-gap|row-gap|border-)/.test(p)
           ? (vertical?rootContainingHeight:rootContainingWidth)
-          : normalFlow&&nestedProperty?parent?.childBases?.[vertical?'height':'width']:undefined;
+          : nestedProperty&&(normalFlow||(style.position==='absolute'&&['relative','absolute','fixed'].includes(parent?.style?.position)))
+            ? parent?.childBases?.[vertical?'height':'width']:undefined;
         const px=evaluateCssLength(v,{viewport,percentageBase,safeArea});
         if(px<0&&!/^(?:top|right|bottom|left|margin-)/.test(p))throw Error('Negative resolved length '+p);
         return px+'px';
@@ -237,6 +238,14 @@ export function createLayoutSnapshot(backend,tree,viewport,{rootContainingWidth=
       record.stableBlock=stableBlock(s,parent,isRoot);
       if(record.stableBlock){
         record.childBases={width:definiteSize(s,'width',isRoot,parent),height:definiteSize(s,'height',isRoot,parent)};
+      }
+      // Full-screen fixed roots (HUD/touch overlays) have a definite viewport
+      // content box even though fixed positioning is not normal block flow.
+      // Publish only explicit definite dimensions as containing-block bases.
+      if(isRoot){
+        const width=definiteSize(s,'width',true,parent),height=definiteSize(s,'height',true,parent);
+        if(Number.isFinite(width))record.childBases.width=width;
+        if(Number.isFinite(height))record.childBases.height=height;
       }
       // Grid percentages use track area, not container width. Preserve the
       // legacy fail-closed grid policy even for definite grid containers.
