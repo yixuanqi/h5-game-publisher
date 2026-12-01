@@ -385,7 +385,7 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
   let ox=s['overflow-x']??'visible',oy=s['overflow-y']??'visible';
   if(s.background!==undefined&&s['background-color']!==undefined)throw Error('Ambiguous background cascade');
   const r=rectOf(snapshot,n.element),round=radius(s['border-radius'],r);
-  const border=borderInfo(layout,s,r,round,bounded);
+  let border;try{border=borderInfo(layout,s,r,round,bounded);}catch(error){throw Error('Gameplay paint node '+(n.element.id||String(n.element.className||n.element.localName))+' : '+error.message);}
   if(bounded&&[ox,oy].includes('auto')&&['auto','visible','hidden'].includes(ox)&&['auto','visible','hidden'].includes(oy)){
    if(!fitsStaticScroll(n,border.inner))throw Error('Unsupported scrolling paint');
    ox=oy='hidden';
