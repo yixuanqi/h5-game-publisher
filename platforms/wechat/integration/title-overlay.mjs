@@ -112,12 +112,20 @@ export function createTitleOverlay({wx,window,document,screen,viewport,plan,back
   // no forced revealed/mobile classes or static node coordinates.
   const next=JSON.stringify([width,height,document.body.className,root.parentElement.getAttribute('style'),root.outerHTML]);
   if(next!==key){
-   const built=buildLiveTitleFrame({document,plan,backend,env,measure:d=>measureCanvasRun(measureCtx,d)});
+   const built=buildLiveGameplayFrame({document,plan,backend,env,wx,measure:d=>measureCanvasRun(measureCtx,d)});
+   frame=built;key=next;stats.layoutBuilds++;
+   Object.assign(stats,built.stats,{viewport:{width,height}});
+  }
+  const hasCanvas=frame?.frames.some(item=>item.list.commands.some(c=>c.op==='canvas'));
+  if(!surface||hasCanvas){
    const layer=createSurface(width,height),ctx=layer.getContext('2d');
-   ctx.clearRect(0,0,width,height);
-   replayBoxPaint(ctx,built.list,{createSurface,replaySvg:replaySvgPaint});
-   frame=built;surface=layer;key=next;stats.layoutBuilds++;
-   Object.assign(stats,{nodeCount:built.nodeCount,textCount:built.textCount,generatedCount:built.generatedCount,regions:built.regions.map(({element,...r})=>r)});
+   if(!ctx){layer.close?.();throw Error('Gameplay UI paint context unavailable');}
+   try{
+    ctx.clearRect(0,0,width,height);
+    const canvasSourceOf=el=>{const source=canvasBridge?.getSurface?.(el)??null;if(source){stats.canvasDraws++;stats.canvasBridgeSurfaces=canvasBridge?.stats?.surfaces??0;}return source;};
+    for(const item of frame.frames)replayBoxPaint(ctx,item.list,{createSurface,replaySvg:replaySvgPaint,canvasSourceOf});
+   }catch(error){layer.close?.();throw error;}
+   const previous=surface;surface=layer;previous?.close?.();
   }
   const ctx=screen.getContext('2d');ctx.save();
   try{ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.shadowBlur=0;ctx.drawImage(surface,0,0,screen.width,screen.height);}finally{ctx.restore();}
@@ -215,17 +223,18 @@ export function buildLiveGameplayFrame({document,plan,backend,env,measure,wx}){
   rootIds:frames.map(f=>f.root.id),nodeCount:frames.reduce((n,f)=>n+f.nodeCount,0),
   textCount:frames.reduce((n,f)=>n+f.textCount,0),generatedCount:frames.reduce((n,f)=>n+f.generatedCount,0),
   svgCount:frames.reduce((n,f)=>n+f.svgCount,0),canvasPlaceholders:frames.reduce((n,f)=>n+f.canvasPlaceholders,0),
+  canvasCommands:frames.reduce((n,f)=>n+f.list.commands.filter(c=>c.op==='canvas').length,0),
   paintCommands:frames.reduce((n,f)=>n+f.list.commands.length,0)
  }};
 }
-export function createGameplayOverlay({wx,window,document,screen,viewport,plan,backend}){
+export function createGameplayOverlay({wx,window,document,screen,viewport,plan,backend,canvasBridge}){
  if(typeof wx.createOffscreenCanvas!=='function')throw Error('Independent WX offscreen surface required');
  const createSurface=(width,height)=>{const c=wx.createOffscreenCanvas({type:'2d',width,height});if(!c||c===screen)throw Error('Invalid independent gameplay UI surface');return c;};
  const measureSurface=createSurface(1,1),measureCtx=measureSurface.getContext('2d');
  if(!measureCtx)throw Error('Gameplay UI Canvas text metrics context unavailable');
  let surface=null,frame=null,key='',disposed=false;
  const stats={active:false,draws:0,layoutBuilds:0,nodeCount:0,textCount:0,generatedCount:0,
-  svgCount:0,canvasPlaceholders:0,paintCommands:0,rootIds:[],viewport:null};
+  svgCount:0,canvasPlaceholders:0,canvasCommands:0,canvasDraws:0,canvasBridgeSurfaces:0,paintCommands:0,rootIds:[],viewport:null};
  const active=()=>!disposed&&document.body.dataset.gameState==='playing';
  function draw(){
   if(!active()){stats.active=false;frame=null;surface?.close?.();surface=null;key='';return;}

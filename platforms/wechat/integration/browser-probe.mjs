@@ -64,6 +64,8 @@ try{
   assert.ok(result.playing.gameplayOverlay.nodeCount>=40,'original HUD and touch-control DOM nodes must be traversed');
   assert.ok(result.playing.gameplayOverlay.textCount>=12,'original HUD and touch-control labels must be painted');
   assert.ok(result.playing.gameplayOverlay.svgCount>=1,'original touch-control SVG artwork must be painted');
+  assert.ok(result.playing.gameplayOverlay.canvasCommands>=1,'original HUD canvas nodes must be represented as live paint commands');
+  assert.ok(result.playing.gameplayOverlay.canvasDraws>=1,'original HUD canvas surfaces must be blitted into the gameplay overlay');
   assert.ok(result.playing.gameplayOverlay.paintCommands>=20,'original gameplay DOM must produce a nontrivial Canvas display list');
   assert.ok(result.storage.writes>0,'Original saveProgress must write through the WeChat storage adapter');
   const buttonStates=await page.evaluate(()=>[...integrationApp.document.querySelectorAll('#action-fan .fan-btn')].map(el=>({

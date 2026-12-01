@@ -179,6 +179,17 @@ function borderInfo(layout,s,r,round,authoredControls=false){
  if(!uniform&&widths.some(Boolean)&&styles.some((v,i)=>widths[i]&&v!=='solid'))throw Error('Unsupported nonuniform dashed border');
  return {widths,colors,styles,style,inner,roundedBottom,innerRadius:Math.min(Math.max(0,round-t),inner.width/2,inner.height/2),uniform};
 }
+function contentBox(layout,border){
+ const pad=side=>{
+  const v=String(layout['padding-'+side]??'0');
+  if(!/^(?:0|(?:\d+(?:\.\d*)?|\.\d+)px)$/.test(v))throw Error('Unsupported canvas padding '+v);
+  return v==='0'?0:Number.parseFloat(v);
+ };
+ const left=pad('left'),right=pad('right'),top=pad('top'),bottom=pad('bottom');
+ const rect={x:border.inner.x+left,y:border.inner.y+top,width:border.inner.width-left-right,height:border.inner.height-top-bottom};
+ if(rect.width<0||rect.height<0)throw Error('Collapsed canvas content box');
+ return {rect,radius:Math.max(0,border.innerRadius-Math.max(left,right,top,bottom))};
+}
 function radius(v,r){
  v=String(v??'0').trim();if(v==='0')return 0;
  if(v.includes('/'))throw Error('Unsupported elliptical border radius '+v);
@@ -429,6 +440,10 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
     strips.forEach((rect,i)=>{if(border.widths[i])commands.push({op:'fill',rect,radius:0,color:border.colors[i]});});
    }
   }
+  if(n.canvasPlaceholder){
+   const content=contentBox(layout,border);
+   if(content.rect.width>0&&content.rect.height>0)commands.push({op:'canvas',rect:content.rect,radius:content.radius,sourceNode:n.element});
+  }
   if(hasText){
    const cmd=singleLineTextCommand(n,r,border,textRunOf(n.element),{authoredControl});
    if(ox==='hidden')commands.push({op:'pushClip',rect:border.inner,radius:border.innerRadius});
@@ -513,7 +528,7 @@ function transformedShadow(ctx,s){
  if(!finite(scale)||scale<=0)throw Error('Invalid Canvas shadow transform scale');
  return {dx:m.a*s.dx+m.c*s.dy,dy:m.b*s.dx+m.d*s.dy,blur:s.blur*scale,m,scale};
 }
-export function replayBoxPaint(ctx,list,{createSurface,replaySvg}={}){
+export function replayBoxPaint(ctx,list,{createSurface,replaySvg,canvasSourceOf}={}){
  if(list?.schema!==1||!Array.isArray(list.commands))throw Error('Invalid paint list');
  let total=0,livePixels=0;
  function run(ctx,commands,groupDepth){
@@ -600,10 +615,19 @@ export function replayBoxPaint(ctx,list,{createSurface,replaySvg}={}){
     continue;
    }
    if(c.op==='popClip'){if(!depth)throw Error('Unbalanced paint clips');ctx.restore();depth--;continue;}
-   if(!['fill','pushClip','gradient','ring','radial','shadow','insetShadow','bottomRing'].includes(c.op))throw Error('Unsupported paint command');
+   if(!['fill','pushClip','gradient','ring','radial','shadow','insetShadow','bottomRing','canvas'].includes(c.op))throw Error('Unsupported paint command');
    const r=c.rect;if(!r||!['x','y','width','height'].every(k=>finite(r[k]))||r.width<0||r.height<0||!finite(c.radius)||c.radius<0||c.radius>Math.min(r.width,r.height)/2)throw Error('Invalid paint command geometry');
    if(c.op==='pushClip'){ctx.save();depth++;path(ctx,r,c.radius);ctx.clip();}
-   else if(c.op==='gradient'){
+   else if(c.op==='canvas'){
+    const source=canvasSourceOf?.(c.sourceNode);
+    if(source){
+     const sw=Number(source.width),sh=Number(source.height);
+     if(!finite(sw)||!finite(sh)||sw<=0||sh<=0||typeof ctx.drawImage!=='function')throw Error('Invalid DOM Canvas source');
+     ctx.save();
+     try{path(ctx,r,c.radius);ctx.clip();ctx.drawImage(source,0,0,sw,sh,r.x,r.y,r.width,r.height);}
+     finally{ctx.restore();}
+    }
+   }else if(c.op==='gradient'){
     const g=c.gradient;
     if(!g||![g.x0,g.y0,g.x1,g.y1].every(finite)||!Array.isArray(g.stops)||g.stops.length<2||g.stops.length>64)throw Error('Invalid gradient command');
     const brush=ctx.createLinearGradient(g.x0,g.y0,g.x1,g.y1);
