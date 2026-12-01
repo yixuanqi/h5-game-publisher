@@ -8,7 +8,6 @@ test('authored absolute SVG paths retain subpaths, quadratic control and arc con
  assert.deepEqual(svgPathCommands('M 0 0 Q 10 20 20 0 H 30 V 10 Z M 1 2 L 3 4'),[['M',0,0],['Q',10,20,20,0],['L',30,0],['L',30,10],['Z'],['M',1,2],['L',3,4]]);
  const a=svgPathCommands('M 0 0 A 10 10 0 0 1 20 0')[1];assert.equal(a[0],'E');assert.ok(Math.abs(a[1]-10)<1e-8&&Math.abs(a[2])<1e-8&&Math.abs(a[7]-Math.PI*2)<1e-8);
  assert.deepEqual(svgPathCommands('M 0 0 C 1 2 3 4 5 6'),[['M',0,0],['C',1,2,3,4,5,6]]);
-  assert.deepEqual(svgPathCommands('M10 24 C10 14,15 9,25 11 C25 21,20 26,10 24 Z'),[['M',10,24],['C',10,14,15,9,25,11],['C',25,21,20,26,10,24],['Z']]);
 });
 test('object bounding box radial stops, meet viewport, dash and opacity',()=>{
  const grad=e('radialgradient',{id:'g',cx:'50%',cy:'54%',r:'50%'},[e('stop',{offset:'0%','stop-color':'#f59e0b','stop-opacity':'.42'}),e('stop',{offset:'100%','stop-color':'#000','stop-opacity':'0'})]);

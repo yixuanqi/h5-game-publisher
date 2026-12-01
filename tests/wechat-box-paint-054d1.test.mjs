@@ -44,3 +44,9 @@ test('canvas placeholders preserve their CSS box without requiring a raster sour
  const list=buildBoxPaintList(tree,snapshot);
  assert.ok(list.commands.some(c=>c.op==='fill'));
 });
+
+test('CSS border-radius shorthand and percentage circles map to bounded paint radii',()=>{
+ const make=value=>buildBoxPaintList({element:el(),style:{display:'block'},paintStyle:{background:'#123','border-radius':value},children:[]},snap);
+ assert.equal(make('3px 3px 5px 5px').commands[0].radius,5);
+ assert.equal(make('50%').commands[0].radius,25);
+});

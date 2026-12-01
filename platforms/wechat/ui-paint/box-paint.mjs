@@ -174,9 +174,19 @@ function borderInfo(layout,s,r,round,authoredControls=false){
 }
 function radius(v,r){
  v=String(v??'0').trim();if(v==='0')return 0;
- if(!/^(?:\d+(?:\.\d+)?|\.\d+)px$/.test(v))throw Error('Unsupported border radius '+v);
- const n=Number.parseFloat(v);if(!finite(n))throw Error('Invalid radius');
- return Math.min(n,r.width/2,r.height/2);
+ if(v.includes('/'))throw Error('Unsupported elliptical border radius '+v);
+ const parts=v.split(/\s+/);
+ if(parts.length<1||parts.length>4)throw Error('Unsupported border radius '+v);
+ const values=parts.map(part=>{
+  if(part==='0')return 0;
+  if(/^(?:\d+(?:\.\d+)?|\.\d+)px$/.test(part))return Number.parseFloat(part);
+  if(/^(?:\d+(?:\.\d+)?|\.\d+)%$/.test(part))return Math.min(r.width,r.height)*Number.parseFloat(part)/100;
+  throw Error('Unsupported border radius '+v);
+ });
+ if(!values.every(finite))throw Error('Invalid radius');
+ // The paint kernel currently uses a circular corner radius. For asymmetric
+ // CSS shorthand, use the largest authored corner, clamped to the box.
+ return Math.min(Math.max(...values),r.width/2,r.height/2);
 }
 function rectOf(snapshot,el){
  const r=snapshot.rect(el);

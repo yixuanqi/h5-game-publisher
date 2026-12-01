@@ -22,11 +22,12 @@ jobs:
           node --check platforms/wechat/integration/title-overlay.mjs
           node --check platforms/wechat/ui-paint/box-paint.mjs
           node --check platforms/wechat/ui-paint/svg-paint.mjs
+          node --check platforms/wechat/ui-layout/svg-geometry.mjs
           node --check platforms/wechat/integration/css-plan-pack.mjs
           node --check platforms/wechat/runtime/isolated-window.mjs
           node --check platforms/wechat/runtime/frame-scheduler.mjs
           node --check platforms/wechat/runtime/browser-environment.mjs
-          node --test tests/wechat-title-runtime-055.test.mjs tests/wechat-css-plan-pack-055.test.mjs tests/wechat-isolated-window-055.test.mjs tests/wechat-frame-disposal-055.test.mjs tests/wechat-touch-controls-055.test.mjs tests/wechat-box-paint-054d1.test.mjs tests/wechat-svg-paint-054d5.test.mjs
+          node --test tests/wechat-title-runtime-055.test.mjs tests/wechat-css-plan-pack-055.test.mjs tests/wechat-isolated-window-055.test.mjs tests/wechat-frame-disposal-055.test.mjs tests/wechat-touch-controls-055.test.mjs tests/wechat-box-paint-054d1.test.mjs tests/wechat-svg-paint-054d5.test.mjs tests/wechat-svg-geometry-054c3.test.mjs
       - uses: actions/checkout@v4
         with:
           repository: yixuanqi/h5-game-publisher
