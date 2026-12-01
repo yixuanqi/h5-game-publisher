@@ -134,24 +134,21 @@ export function radialGradient(value,r){
 export function outerShadows(value,r,round){
  if(value===undefined||value==='none')return [];
  return splitLayers(value).map(layer=>{
-  const tokens=splitLayers(layer,true),lengths=[],colors=[];let inset=false;
+  const tokens=splitLayers(layer,true),lengths=[],colors=[];
   for(const t of tokens){
-   if(t==='inset'){if(inset)throw Error('Duplicate inset shadow keyword');inset=true;continue;}
+   if(t==='inset')throw Error('Unsupported inset shadow');
    if(/^(?:0|[+-]?(?:\d+(?:\.\d+)?|\.\d+)px)$/.test(t))lengths.push(parseFloat(t));
    else colors.push(t);
   }
   if(lengths.length<2||lengths.length>4||colors.length!==1)throw Error('Unsupported box shadow '+layer);
   const [dx,dy,blur=0,spread=0]=lengths;
   if(!lengths.every(v=>finite(v)&&Math.abs(v)<=512)||blur<0)throw Error('Invalid shadow length');
-  if(inset){
-   const hole={x:r.x+spread,y:r.y+spread,width:r.width-2*spread,height:r.height-2*spread};
-   if(hole.width<=0||hole.height<=0)throw Error('Unsupported collapsed inset shadow');
-   return {inset:true,dx,dy,blur,spread,hole,holeRadius:Math.max(0,Math.min(round-spread,hole.width/2,hole.height/2)),color:color(colors[0])};
-  }
   const caster={x:r.x-spread,y:r.y-spread,width:r.width+2*spread,height:r.height+2*spread};
   if(caster.width<=0||caster.height<=0)throw Error('Unsupported collapsed shadow');
+  // For rounded boxes CSS spread changes corner radius. Restrict d2b
+  // rounded spread to zero (general nonlinear corner adjustment deferred).
   if(round&&spread!==0)throw Error('Unsupported rounded shadow spread');
-  return {inset:false,dx,dy,blur,spread,caster,casterRadius:Math.min(round,caster.width/2,caster.height/2),color:color(colors[0])};
+  return {dx,dy,blur,spread,caster,casterRadius:Math.min(round,caster.width/2,caster.height/2),color:color(colors[0])};
  });
 }
 const sides=['top','right','bottom','left'];
@@ -375,8 +372,7 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
   if(ox!==oy||!['visible','hidden'].includes(ox))throw Error('Unsupported overflow paint');
   const bg=s.background??s['background-color'];
   if(r.width&&r.height){
-   const shadows=outerShadows(s['box-shadow'],r,round).reverse();
-   for(const shadow of shadows.filter(v=>!v.inset))commands.push({op:'shadow',rect:r,radius:round,shadow});
+   for(const shadow of outerShadows(s['box-shadow'],r,round).reverse())commands.push({op:'shadow',rect:r,radius:round,shadow});
    if(bg!==undefined){
     const layers=splitLayers(bg),backgroundCommands=[];
     for(let i=layers.length-1;i>=0;i--){
@@ -391,7 +387,6 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
      commands.push({op:'group',opacity:1,matrix:identity(),isolate:true,commands:backgroundCommands});
     else commands.push(...backgroundCommands);
    }
-   for(const shadow of shadows.filter(v=>v.inset))commands.push({op:'insetShadow',rect:r,radius:round,shadow});
   }
   if(border.widths.some(Boolean)){
    if(border.uniform)commands.push({op:'ring',rect:r,radius:round,inner:border.inner,innerRadius:border.innerRadius,color:border.colors[0]});
@@ -565,7 +560,7 @@ export function replayBoxPaint(ctx,list,{createSurface,replaySvg}={}){
     continue;
    }
    if(c.op==='popClip'){if(!depth)throw Error('Unbalanced paint clips');ctx.restore();depth--;continue;}
-   if(!['fill','pushClip','gradient','ring','radial','shadow','insetShadow','bottomRing'].includes(c.op))throw Error('Unsupported paint command');
+   if(!['fill','pushClip','gradient','ring','radial','shadow','bottomRing'].includes(c.op))throw Error('Unsupported paint command');
    const r=c.rect;if(!r||!['x','y','width','height'].every(k=>finite(r[k]))||r.width<0||r.height<0||!finite(c.radius)||c.radius<0||c.radius>Math.min(r.width,r.height)/2)throw Error('Invalid paint command geometry');
    if(c.op==='pushClip'){ctx.save();depth++;path(ctx,r,c.radius);ctx.clip();}
    else if(c.op==='gradient'){
@@ -585,19 +580,6 @@ export function replayBoxPaint(ctx,list,{createSurface,replaySvg}={}){
      const brush=ctx.createRadialGradient(0,0,0,0,0,1);
      for(const s of premultipliedGradientStops(g.stops))brush.addColorStop(s.offset,s.color);
      ctx.fillStyle=brush;ctx.fill();
-    }finally{ctx.restore();}
-   }else if(c.op==='insetShadow'){
-    const s=c.shadow,h=s?.hole;
-    if(!s||!h||![s.dx,s.dy,s.blur,s.spread,s.holeRadius,h.x,h.y,h.width,h.height].every(finite)||
-       s.blur<0||s.blur>512||Math.abs(s.dx)>512||Math.abs(s.dy)>512||Math.abs(s.spread)>512||
-       h.width<=0||h.height<=0||s.holeRadius<0||s.holeRadius>Math.min(h.width,h.height)/2)throw Error('Invalid inset shadow');
-    const pad=4*s.blur+Math.abs(s.dx)+Math.abs(s.dy)+Math.abs(s.spread)+4;
-    ctx.save();
-    try{
-     path(ctx,r,c.radius);ctx.clip();
-     ctx.shadowColor=color(s.color);ctx.shadowBlur=s.blur;ctx.shadowOffsetX=s.dx;ctx.shadowOffsetY=s.dy;
-     ctx.beginPath();ctx.rect(h.x-pad,h.y-pad,h.width+2*pad,h.height+2*pad);
-     path(ctx,h,s.holeRadius,true);ctx.fillStyle='#000';ctx.fill('evenodd');
     }finally{ctx.restore();}
    }else if(c.op==='shadow'){
     const s=c.shadow,b=s?.caster;

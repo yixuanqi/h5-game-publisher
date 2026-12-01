@@ -64,7 +64,7 @@ export function pathBounds(d){
    for(const t of [tx,tx+Math.PI,ty,ty+Math.PI])if((sweep?mod(t-start):mod(start-t))<=extent+1e-10)point(t);
    x=nx;y=ny;continue;
   }
-  throw Error('Unsupported SVG path command '+cmd);
+  throw Error('Unsupported SVG geometry path command '+cmd+' in '+d.slice(0,160));
  }
  return Number.isFinite(minX)?{x:minX,y:minY,width:maxX-minX,height:maxY-minY}:zero();
 }

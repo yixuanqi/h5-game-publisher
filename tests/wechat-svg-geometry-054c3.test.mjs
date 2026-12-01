@@ -10,6 +10,7 @@ test('quadratic extrema and absolute arc bounds are geometric, not control hulls
  near(pathBounds('M 0 0 A 10 10 0 0 0 20 0'),{x:0,y:0,width:20,height:10});
  near(pathBounds('M 10 20 L 20 30 H 5 V 10 Z'),{x:5,y:10,width:15,height:20});
  near(pathBounds('M 0 0 C 0 10 10 10 10 0'),{x:0,y:0,width:10,height:7.5});
+  near(pathBounds('M10 24 C10 14,15 9,25 11 C25 21,20 26,10 24 Z'),{x:10,y:10.6,width:15,height:13.4});
 });
 test('viewBox meet, definition subtree and primitives preserve element identities',()=>{
  const stop=node('stop'),defs=node('defs',{},[node('radialgradient',{},[stop])]),ellipse=node('ellipse',{cx:'50',cy:'25',rx:'20',ry:'10'});

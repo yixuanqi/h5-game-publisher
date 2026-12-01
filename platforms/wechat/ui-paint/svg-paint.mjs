@@ -51,7 +51,7 @@ export function svgPathCommands(d){
    let delta=end-start;if(sweep&&delta<0)delta+=TAU;if(!sweep&&delta>0)delta-=TAU;
    add('E',cx,cy,rx,ry,phi,start,start+delta,sweep?0:1);x=nx;y=ny;continue;
   }
-  throw Error('Unsupported SVG path command '+cmd);
+  throw Error('Unsupported SVG paint path command '+cmd+' in '+d.slice(0,160));
  }
  if(!started)throw Error('Empty SVG path');return out;
 }
