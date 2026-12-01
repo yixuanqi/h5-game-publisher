@@ -135,3 +135,16 @@ test('2D-compatible translate3d and translateZ transforms are supported',()=>{
  assert.deepEqual(transformMatrix('translateZ(0)',{x:0,y:0,width:100,height:100},'0 0'),[1,0,0,1,0,0]);
  assert.throws(()=>transformMatrix('translate3d(12px, 8px, 1px)',{x:0,y:0,width:100,height:100}),/Unsupported nonzero translate3d z/);
 });
+
+
+test('DOM canvas placeholders draw their live native bridge surface',()=>{
+ const canvas={...el(),localName:'canvas'};
+ const tree={element:canvas,style:{display:'block'},paintStyle:{},canvasPlaceholder:true,children:[]};
+ const list=buildBoxPaintList(tree,snap);
+ const command=list.commands.find(c=>c.op==='canvas');
+ assert.equal(command.sourceNode,canvas);
+ const source={width:16,height:8};let draws=0;
+ const ctx={save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},arcTo(){},closePath(){},clip(){},drawImage(image,...args){assert.equal(image,source);draws++;}};
+ replayBoxPaint(ctx,list,{canvasSourceOf:node=>node===canvas?source:null});
+ assert.equal(draws,1);
+});
