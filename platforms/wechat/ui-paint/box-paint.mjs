@@ -231,6 +231,8 @@ export function transformMatrix(value,r,origin='50% 50%'){
   switch(m[1]){
    case 'translate':if(args.length<1||args.length>2)throw Error('Invalid translate');next=translation(distance(args[0],r.width),distance(args[1]??'0',r.height));break;
    case 'translateX':case 'translateY':if(args.length!==1)throw Error('Invalid translate axis');next=m[1]==='translateX'?translation(distance(args[0],r.width),0):translation(0,distance(args[0],r.height));break;
+   case 'translate3d':if(args.length!==3)throw Error('Invalid translate3d');if(distance(args[2],0)!==0)throw Error('Unsupported nonzero translate3d z');next=translation(distance(args[0],r.width),distance(args[1],r.height));break;
+   case 'translateZ':if(args.length!==1||distance(args[0],0)!==0)throw Error('Unsupported nonzero translateZ');next=identity();break;
    case 'scale':if(args.length<1||args.length>2)throw Error('Invalid scale');next=[numeric(args[0]),0,0,numeric(args[1]??args[0]),0,0];break;
    case 'scaleX':case 'scaleY':if(args.length!==1)throw Error('Invalid scale axis');next=m[1]==='scaleX'?[numeric(args[0]),0,0,1,0,0]:[1,0,0,numeric(args[0]),0,0];break;
    case 'rotate':{if(args.length!==1||!args[0].endsWith('deg'))throw Error('Unsupported rotation');const a=numeric(args[0].slice(0,-3))*Math.PI/180,c=Math.cos(a),s=Math.sin(a);next=[c,s,-s,c,0,0];break;}
