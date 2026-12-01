@@ -75,3 +75,13 @@ test('transformed box shadows scale blur and offsets with the Canvas matrix',()=
  assert.equal(observed.blur,8);
  assert.equal(observed.offsetY,6);
 });
+
+test('transformed text shadows scale blur and offsets using the Canvas matrix',()=>{
+ const observed=[];
+ const ctx={globalAlpha:1,shadowBlur:0,shadowColor:'transparent',shadowOffsetX:0,shadowOffsetY:0,canvas:{width:320,height:180},
+  save(){},restore(){},getTransform(){return {a:2,b:0,c:0,d:2,e:0,f:0};},
+  measureText(){return {actualBoundingBoxRight:10};},fillText(text,x,y){observed.push({text,x,y,blur:this.shadowBlur,offsetY:this.shadowOffsetY,color:this.shadowColor});}};
+ replayBoxPaint(ctx,{schema:1,commands:[{op:'text',text:'A',font:'16px serif',lang:'en',x:10,y:20,letterSpacing:0,color:'#fff',shadows:[{dx:1,dy:2,blur:3,color:'#000'}]}]});
+ assert.equal(observed[0].blur,6);
+ assert.equal(observed[0].offsetY,4);
+});

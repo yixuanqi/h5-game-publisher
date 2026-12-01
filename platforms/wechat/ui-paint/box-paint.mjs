@@ -556,23 +556,25 @@ export function replayBoxPaint(ctx,list,{createSurface,replaySvg}={}){
      else if(c.letterSpacing!==0)throw Error('Unsupported Canvas letter spacing');
      if(c.shadows!==undefined){
       if(!Array.isArray(c.shadows)||c.shadows.length>64)throw Error('Invalid text shadow command');
-      const m=ctx.getTransform?.();
-      // CSS transforms scale/rotate the shadow kernel; Canvas shadow offsets
-      // do not. Limit this slice to unit scale + translation, including DPR 1.
-      if(!m||Math.abs(m.a-1)>1e-8||Math.abs(m.d-1)>1e-8||Math.abs(m.b)>1e-8||Math.abs(m.c)>1e-8)throw Error('Unsupported transformed text shadow');
+      const m=ctx.getTransform?.()??{a:1,b:0,c:0,d:1,e:0,f:0};
       const ink=ctx.measureText(c.text);
-      if(!finite(ink.actualBoundingBoxRight)||!finite(m.e))throw Error('Invalid text shadow ink bounds');
+      if(!finite(ink.actualBoundingBoxRight)||![m.a,m.b,m.c,m.d,m.e,m.f].every(finite))throw Error('Invalid text shadow transform or ink bounds');
       for(const s of [...c.shadows].reverse()){
        if(![s.dx,s.dy,s.blur].every(v=>finite(v)&&Math.abs(v)<=128)||s.blur<0)throw Error('Invalid text shadow command');
+       const t=transformedShadow(ctx,s);
        ctx.shadowColor='rgba(0,0,0,0)';ctx.shadowBlur=0;ctx.shadowOffsetX=0;ctx.shadowOffsetY=0;
        if(s.blur===0){
         ctx.fillStyle=color(s.color);ctx.fillText(c.text,c.x+s.dx,c.y+s.dy);
        }else{
-        // Paint only the shadow: move the opaque glyph source completely
-        // outside the canvas, and compensate the shadow offset. This avoids
-        // multiple foreground glyph draws when several shadows overlap.
-        const shift=-(Math.max(0,c.x+m.e)+Math.max(0,ink.actualBoundingBoxRight)+4*s.blur+4);
-        ctx.shadowColor=color(s.color);ctx.shadowBlur=s.blur;ctx.shadowOffsetX=s.dx-shift;ctx.shadowOffsetY=s.dy;
+        // Move the opaque source outside the viewport in transformed local-X
+        // direction, then compensate that displacement in device-space offsets.
+        const axis=Math.hypot(t.m.a,t.m.b);
+        if(axis<1e-8)throw Error('Collapsed text shadow transform axis');
+        const reach=Math.hypot(ctx.canvas?.width??0,ctx.canvas?.height??0)+Math.hypot(c.x,c.y)+
+         Math.abs(ink.actualBoundingBoxRight)+4*s.blur+32;
+        const shift=-reach/axis;
+        ctx.shadowColor=color(s.color);ctx.shadowBlur=t.blur;
+        ctx.shadowOffsetX=t.dx-t.m.a*shift;ctx.shadowOffsetY=t.dy-t.m.b*shift;
         ctx.fillStyle='#000';ctx.fillText(c.text,c.x+shift,c.y);
        }
       }
