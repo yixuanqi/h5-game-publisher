@@ -113,7 +113,7 @@ try{
   await page.waitForTimeout(20);
   const rightActive=await page.evaluate(()=>integrationApp.document.querySelector('#joystick-base [data-dir="right"]')?.classList.contains('active')===true);
   await page.evaluate(t=>emitWx('TouchEnd',[t]),{...joyFinger,clientX:joyFinger.clientX+34});
-  const rightReleased=await page.evaluate(()=>document.querySelector('#joystick-base [data-dir="right"]')?.classList.contains('active')===false);
+  const rightReleased=await page.evaluate(()=>integrationApp.document.querySelector('#joystick-base [data-dir="right"]')?.classList.contains('active')===false);
   assert.equal(rightActive,true,'joystick movement must reach original directional input');
   assert.equal(rightReleased,true,'joystick release must clear directional input');
   result.gameplayInput={visibleButtons,hiddenButtons,resourceButtons:['flasks-btn','seals-btn'],joystickRight:rightActive,joystickRelease:rightReleased};
