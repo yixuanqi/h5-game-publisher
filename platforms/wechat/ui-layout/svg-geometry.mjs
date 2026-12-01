@@ -68,6 +68,16 @@ export function pathBounds(d){
  }
  return Number.isFinite(minX)?{x:minX,y:minY,width:maxX-minX,height:maxY-minY}:zero();
 }
+const svgPaintStyleProps=new Set('fill stroke stroke-width stroke-dasharray stroke-dashoffset opacity fill-opacity stroke-opacity fill-rule stroke-linecap stroke-linejoin color'.split(' '));
+function safeInlinePaintStyle(value){
+ if(!value)return true;
+ for(const declaration of String(value).split(';')){
+  const item=declaration.trim();if(!item)continue;
+  const colon=item.indexOf(':');if(colon<=0)return false;
+  if(!svgPaintStyleProps.has(item.slice(0,colon).trim().toLowerCase()))return false;
+ }
+ return true;
+}
 function shape(el){
  const a=(key,def=0)=>number(el.getAttribute(key)??def);
  switch(el.localName.toLowerCase()){
@@ -100,7 +110,7 @@ export function svgDescendantRects(root,rect){
   if(el.namespaceURI!==SVG_NS)throw Error('Unsupported foreign SVG content');
   const tag=el.localName.toLowerCase(),hidden=definition||tag==='defs';
   if(hidden){result.set(el,zero());for(const c of el.children??[])visit(c,true);return;}
-  if(el.getAttribute('transform')||el.getAttribute('style')||el.getAttribute('display')==='none'||el.children?.length)throw Error('Unsupported SVG transform, style or nested shape '+tag);
+  if(el.getAttribute('transform')||!safeInlinePaintStyle(el.getAttribute('style'))||el.getAttribute('display')==='none'||el.children?.length)throw Error('Unsupported SVG transform, geometry style or nested shape '+tag);
   const b=shape(el);result.set(el,{x:ox+(b.x-vx)*sx,y:oy+(b.y-vy)*sy,width:b.width*sx,height:b.height*sy});
  };
  for(const el of root.children??[])visit(el);
