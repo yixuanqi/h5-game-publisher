@@ -373,7 +373,7 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
    if(!(bounded&&depth===1&&parent===tree&&!ancestor.transformed&&!n.fixedAncestorOutsideTree&&ancestor.viewportClip===true&&sameRect(rectOf(snapshot,n.element),staticViewport)))throw Error('Unsupported fixed paint containing block or clip');
   }
   if(stacking&&meta.position==='absolute'&&parent&&(!parent.style?.position||parent.style.position==='static'))throw Error('Unsupported absolute paint containing block');
-  if(stacking&&(ancestor.transformed||meta.transformed)&&s['box-shadow']&&s['box-shadow']!=='none')throw Error('Unsupported transformed box shadow');
+  if(stacking&&(ancestor.transformed||meta.transformed)&&s['box-shadow']&&s['box-shadow']!=='none')throw Error('Unsupported transformed box shadow on '+(n.element.id||String(n.element.className||n.element.localName))+' transform='+String(s.transform??'none')+' ancestorTransformed='+ancestor.transformed+' shadow='+s['box-shadow']);
   let ox=s['overflow-x']??'visible',oy=s['overflow-y']??'visible';
   if(s.background!==undefined&&s['background-color']!==undefined)throw Error('Ambiguous background cascade');
   const r=rectOf(snapshot,n.element),round=radius(s['border-radius'],r);
