@@ -373,7 +373,6 @@ export function buildBoxPaintList(tree,snapshot,{stacking=false,crossAncestor=fa
    if(!(bounded&&depth===1&&parent===tree&&!ancestor.transformed&&!n.fixedAncestorOutsideTree&&ancestor.viewportClip===true&&sameRect(rectOf(snapshot,n.element),staticViewport)))throw Error('Unsupported fixed paint containing block or clip');
   }
   if(stacking&&meta.position==='absolute'&&parent&&(!parent.style?.position||parent.style.position==='static'))throw Error('Unsupported absolute paint containing block');
-  if(stacking&&(ancestor.transformed||meta.transformed)&&s['box-shadow']&&s['box-shadow']!=='none')throw Error('Unsupported transformed box shadow on '+(n.element.id||String(n.element.className||n.element.localName))+' transform='+String(s.transform??'none')+' ancestorTransformed='+ancestor.transformed+' shadow='+s['box-shadow']);
   let ox=s['overflow-x']??'visible',oy=s['overflow-y']??'visible';
   if(s.background!==undefined&&s['background-color']!==undefined)throw Error('Ambiguous background cascade');
   const r=rectOf(snapshot,n.element),round=radius(s['border-radius'],r);
@@ -490,6 +489,15 @@ function path(ctx,r,round,append=false){
  ctx.moveTo(x+round,y);ctx.arcTo(x+w,y,x+w,y+h,round);ctx.arcTo(x+w,y+h,x,y+h,round);
  ctx.arcTo(x,y+h,x,y,round);ctx.arcTo(x,y,x+w,y,round);ctx.closePath();
 }
+function transformedShadow(ctx,s){
+ const m=ctx.getTransform?.();
+ if(!m||![m.a,m.b,m.c,m.d].every(finite))throw Error('Unsupported Canvas shadow transform matrix');
+ const trace=m.a*m.a+m.b*m.b+m.c*m.c+m.d*m.d,det=m.a*m.d-m.b*m.c;
+ const disc=Math.max(0,trace*trace-4*det*det);
+ const scale=Math.sqrt((trace+Math.sqrt(disc))/2);
+ if(!finite(scale)||scale<=0)throw Error('Invalid Canvas shadow transform scale');
+ return {dx:m.a*s.dx+m.c*s.dy,dy:m.b*s.dx+m.d*s.dy,blur:s.blur*scale,m,scale};
+}
 export function replayBoxPaint(ctx,list,{createSurface,replaySvg}={}){
  if(list?.schema!==1||!Array.isArray(list.commands))throw Error('Invalid paint list');
  let total=0,livePixels=0;
@@ -601,11 +609,11 @@ export function replayBoxPaint(ctx,list,{createSurface,replaySvg}={}){
     if(!s||!h||![s.dx,s.dy,s.blur,s.spread,s.holeRadius,h.x,h.y,h.width,h.height].every(finite)||
        s.blur<0||s.blur>512||Math.abs(s.dx)>512||Math.abs(s.dy)>512||Math.abs(s.spread)>512||
        h.width<=0||h.height<=0||s.holeRadius<0||s.holeRadius>Math.min(h.width,h.height)/2)throw Error('Invalid inset shadow');
-    const pad=4*s.blur+Math.abs(s.dx)+Math.abs(s.dy)+Math.abs(s.spread)+4;
+    const t=transformedShadow(ctx,s),pad=4*s.blur+Math.abs(s.dx)+Math.abs(s.dy)+Math.abs(s.spread)+4;
     ctx.save();
     try{
      path(ctx,r,c.radius);ctx.clip();
-     ctx.shadowColor=color(s.color);ctx.shadowBlur=s.blur;ctx.shadowOffsetX=s.dx;ctx.shadowOffsetY=s.dy;
+     ctx.shadowColor=color(s.color);ctx.shadowBlur=t.blur;ctx.shadowOffsetX=t.dx;ctx.shadowOffsetY=t.dy;
      ctx.beginPath();ctx.rect(h.x-pad,h.y-pad,h.width+2*pad,h.height+2*pad);
      path(ctx,h,s.holeRadius,true);ctx.fillStyle='#000';ctx.fill('evenodd');
     }finally{ctx.restore();}
@@ -615,7 +623,7 @@ export function replayBoxPaint(ctx,list,{createSurface,replaySvg}={}){
     // Clip out the original border box, even for a transparent background.
     // The opaque caster is displaced outside the clip; only its shadow is
     // visible. Zero blur is the exact translated mask.
-    const pad=4*s.blur+Math.abs(s.dx)+Math.abs(s.dy)+Math.abs(s.spread)+4;
+    const t=transformedShadow(ctx,s),pad=4*s.blur+Math.abs(s.dx)+Math.abs(s.dy)+Math.abs(s.spread)+4;
     const clip={x:Math.min(r.x,b.x+s.dx)-pad,y:Math.min(r.y,b.y+s.dy)-pad,width:Math.max(r.x+r.width,b.x+b.width+s.dx)-Math.min(r.x,b.x+s.dx)+2*pad,height:Math.max(r.y+r.height,b.y+b.height+s.dy)-Math.min(r.y,b.y+s.dy)+2*pad};
     ctx.save();
     try{
@@ -623,7 +631,8 @@ export function replayBoxPaint(ctx,list,{createSurface,replaySvg}={}){
      if(s.blur===0){path(ctx,{...b,x:b.x+s.dx,y:b.y+s.dy},s.casterRadius);ctx.fillStyle=color(s.color);ctx.fill();}
      else{
       const shift=clip.x-b.x-b.width-4*s.blur-4;
-      ctx.shadowColor=color(s.color);ctx.shadowBlur=s.blur;ctx.shadowOffsetX=s.dx-shift;ctx.shadowOffsetY=s.dy;
+      ctx.shadowColor=color(s.color);ctx.shadowBlur=t.blur;
+      ctx.shadowOffsetX=t.dx-t.m.a*shift;ctx.shadowOffsetY=t.dy-t.m.b*shift;
       path(ctx,{...b,x:b.x+shift},s.casterRadius);ctx.fillStyle='#000';ctx.fill();
      }
     }finally{ctx.restore();}

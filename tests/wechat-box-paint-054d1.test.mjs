@@ -61,3 +61,16 @@ test('inset shadows are painted over the background and replay within the box cl
  replayBoxPaint(ctx,list);
  assert.equal(depth,0);assert.equal(clips,1);assert.equal(fills,2);
 });
+
+test('transformed box shadows scale blur and offsets with the Canvas matrix',()=>{
+ let observed=null;
+ const ctx={globalAlpha:1,shadowBlur:0,shadowColor:'transparent',shadowOffsetX:0,shadowOffsetY:0,
+  save(){},restore(){},getTransform(){return {a:2,b:0,c:0,d:2,e:0,f:0};},
+  beginPath(){},rect(){},clip(){},moveTo(){},lineTo(){},arcTo(){},closePath(){},
+  fill(){observed={blur:this.shadowBlur,offsetY:this.shadowOffsetY};}};
+ const rect={x:0,y:0,width:100,height:50};
+ replayBoxPaint(ctx,{schema:1,commands:[{op:'shadow',rect,radius:0,shadow:{dx:2,dy:3,blur:4,spread:0,
+  caster:{x:0,y:0,width:100,height:50},casterRadius:0,color:'#000'}}]});
+ assert.equal(observed.blur,8);
+ assert.equal(observed.offsetY,6);
+});
