@@ -144,7 +144,7 @@ test('DOM canvas placeholders draw their live native bridge surface',()=>{
  const command=list.commands.find(c=>c.op==='canvas');
  assert.equal(command.sourceNode,canvas);
  const source={width:16,height:8};let draws=0;
- const ctx={save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},arcTo(){},closePath(){},clip(){},drawImage(image,...args){assert.equal(image,source);draws++;}};
+ const ctx={save(){},restore(){},beginPath(){},rect(){},moveTo(){},lineTo(){},arcTo(){},closePath(){},clip(){},drawImage(image,...args){assert.equal(image,source);draws++;}};
  replayBoxPaint(ctx,list,{canvasSourceOf:node=>node===canvas?source:null});
  assert.equal(draws,1);
 });
