@@ -130,7 +130,7 @@ export function createTitleOverlay({wx,window,document,screen,viewport,plan,back
 // Live mobile gameplay overlays. Both trees are painted from the original
 // DOM/CSS state; the touch router remains a separate input-only adapter.
 const gameplayIgnored=new Set([
- ...nonVisual,'contain','will-change','cursor','user-select','touch-action',
+ ...nonVisual,'contain','will-change','backdrop-filter','-webkit-backdrop-filter','cursor','user-select','touch-action',
  '-webkit-user-select','-webkit-touch-callout','-webkit-tap-highlight-color',
  '-webkit-text-size-adjust','overscroll-behavior','outline','outline-color',
  'outline-style','outline-width'
