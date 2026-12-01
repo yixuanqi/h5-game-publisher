@@ -218,7 +218,7 @@ export function transformMatrix(value,r,origin='50% 50%'){
  if(axes.length!==2)throw Error('Unsupported transform origin');
  const ox=r.x+distance(({left:'0%',center:'50%',right:'100%'})[axes[0]]??axes[0],r.width);
  const oy=r.y+distance(({top:'0%',center:'50%',bottom:'100%'})[axes[1]]??axes[1],r.height);
- let matrix=identity(),rest=String(value).trim(),count=0;
+ let matrix=identity(),rest=String(value).trim().replace(/calc\(([^()]*)\)/g,(_,expr)=>String(numeric('calc('+expr+')'))),count=0;
  while(rest){
   const m=rest.match(/^([A-Za-z][A-Za-z0-9]*)\(\s*([^()]*)\s*\)/);
   if(!m||++count>32)throw Error('Unsupported transform syntax '+rest);
