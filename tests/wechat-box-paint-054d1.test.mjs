@@ -104,5 +104,7 @@ test('fractional CSS border widths remain fractional in Canvas paint geometry',(
  const list=buildBoxPaintList({element:el(),style,paintStyle,children:[]},snap);
  const ring=list.commands.find(c=>c.op==='ring');
  assert.ok(ring,'uniform fractional borders use the ring painter');
- assert.deepEqual(ring.inner,{x:1.8,y:1.8,width:96.4,height:46.4});
+ assert.equal(ring.inner.x,1.8);assert.equal(ring.inner.y,1.8);
+ assert.ok(Math.abs(ring.inner.width-96.4)<1e-9);
+ assert.ok(Math.abs(ring.inner.height-46.4)<1e-9);
 });
