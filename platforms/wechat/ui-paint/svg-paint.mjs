@@ -118,7 +118,7 @@ export function buildSvgPaintCommand(root,rect,{filter='none',styleOf}={}){
  }
  for(const el of root.children??[]){
   if(tag(el)==='defs')continue;
-  attrs(el,['id','d','x1','y1','x2','y2','cx','cy','r','rx','ry','x','y','width','height','fill','stroke','stroke-width','stroke-dasharray','stroke-dashoffset','opacity','fill-opacity','stroke-opacity','fill-rule','stroke-linecap','stroke-linejoin','style']);
+  attrs(el,['id','class','d','x1','y1','x2','y2','cx','cy','r','rx','ry','x','y','width','height','fill','stroke','stroke-width','stroke-dasharray','stroke-dashoffset','opacity','fill-opacity','stroke-opacity','fill-rule','stroke-linecap','stroke-linejoin','style']);
   if(el.children?.length||shapes.length>=256)throw Error('Unsupported SVG nested shape');
   const {path,bounds}=primitive(el);
   const computed=styleOf?.(el)??{};

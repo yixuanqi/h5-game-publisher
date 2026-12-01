@@ -162,7 +162,7 @@ function buildLiveGameplayRoot({document,root,plan,backend,env,measure,safeArea}
    if(layoutKeys.has(k))style[k]=v;
    else if(textKeys.has(k))textStyle[k]=v;
    else if(paintKeys.has(k))paintStyle[k]=v;
-   else if(hidden||vectorChild||k.startsWith('--')||gameplayIgnored.has(k)||
+   else if(hidden||vectorChild||vector||k.startsWith('--')||gameplayIgnored.has(k)||
      (k==='appearance'&&v==='auto'&&el.localName==='button'))continue;
    else throw Error('Unmapped live gameplay style '+k+' on '+(el.id||el.localName));
   }
@@ -223,7 +223,7 @@ export function createGameplayOverlay({wx,window,document,screen,viewport,plan,b
   svgCount:0,canvasPlaceholders:0,paintCommands:0,rootIds:[],viewport:null};
  const active=()=>!disposed&&document.body.dataset.gameState==='playing';
  function draw(){
-  if(!active()){stats.active=false;frame=null;surface=null;key='';return;}
+  if(!active()){stats.active=false;frame=null;surface?.close?.();surface=null;key='';return;}
   const {width,height}=viewport.state,env={width,height,pointer:'coarse'};
   if(!Number.isInteger(width)||!Number.isInteger(height)||width<320||height<180||width*height>1048576)throw Error('Unsupported gameplay UI viewport');
   const roots=['hud','touch-controls'].map(id=>document.getElementById(id));
@@ -232,10 +232,12 @@ export function createGameplayOverlay({wx,window,document,screen,viewport,plan,b
   if(next!==key){
    const built=buildLiveGameplayFrame({document,plan,backend,env,wx,measure:d=>measureCanvasRun(measureCtx,d)});
    const layer=createSurface(width,height),ctx=layer.getContext('2d');
-   if(!ctx)throw Error('Gameplay UI paint context unavailable');
-   ctx.clearRect(0,0,width,height);
-   for(const item of built.frames)replayBoxPaint(ctx,item.list,{createSurface,replaySvg:replaySvgPaint});
-   frame=built;surface=layer;key=next;stats.layoutBuilds++;
+   if(!ctx){layer.close?.();throw Error('Gameplay UI paint context unavailable');}
+   try{
+    ctx.clearRect(0,0,width,height);
+    for(const item of built.frames)replayBoxPaint(ctx,item.list,{createSurface,replaySvg:replaySvgPaint});
+   }catch(error){layer.close?.();throw error;}
+   const previous=surface;frame=built;surface=layer;key=next;stats.layoutBuilds++;previous?.close?.();
    Object.assign(stats,built.stats,{viewport:{width,height}});
   }
   const ctx=screen.getContext('2d');if(!ctx||!surface)throw Error('Gameplay UI screen surface unavailable');

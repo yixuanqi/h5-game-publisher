@@ -57,6 +57,14 @@ try{
   assert.equal(result.playing.phase,'CANVAS_PLAYING_OBSERVED',result.playing.error||result.playing.phase);
   assert.equal(result.playing.syntheticDomStart,false);assert.equal(result.playing.titleOverlay.clicks,1);
   assert.ok(result.playing.canvas.playingReady);assert.ok(result.playing.canvas.playingCallbacks>=30);
+  assert.equal(result.playing.domPaint,'live-original-hud-and-touch-controls');
+  assert.ok(result.playing.gameplayOverlay.draws>=2,'original gameplay DOM overlay must draw over the game canvas');
+  assert.ok(result.playing.gameplayOverlay.layoutBuilds>=1,'gameplay layout must be built from the original CSS');
+  assert.deepEqual(result.playing.gameplayOverlay.rootIds,['hud','touch-controls']);
+  assert.ok(result.playing.gameplayOverlay.nodeCount>=40,'original HUD and touch-control DOM nodes must be traversed');
+  assert.ok(result.playing.gameplayOverlay.textCount>=12,'original HUD and touch-control labels must be painted');
+  assert.ok(result.playing.gameplayOverlay.svgCount>=1,'original touch-control SVG artwork must be painted');
+  assert.ok(result.playing.gameplayOverlay.paintCommands>=20,'original gameplay DOM must produce a nontrivial Canvas display list');
   assert.ok(result.storage.writes>0,'Original saveProgress must write through the WeChat storage adapter');
   const buttonStates=await page.evaluate(()=>[...integrationApp.document.querySelectorAll('#action-fan .fan-btn')].map(el=>({
     id:el.id,display:__h5WechatWindow.getComputedStyle(el).display,
