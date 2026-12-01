@@ -122,7 +122,7 @@ test('dashed and dotted rounded borders replay as Canvas strokes',()=>{
   const ring=list.commands.find(c=>c.op==='ring');
   assert.equal(ring.style,style);
   let strokes=0,dashes=[];
-  const ctx={save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},arcTo(){},closePath(){},stroke(){strokes++;},setLineDash(v){dashes=v;}};
+  const ctx={save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},arcTo(){},closePath(){},fill(){},stroke(){strokes++;},setLineDash(v){dashes=v;}};
   replayBoxPaint(ctx,list);
   assert.equal(strokes,1);
   assert.ok(dashes.length>0);
