@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildBoxPaintList,replayBoxPaint} from '../platforms/wechat/ui-paint/box-paint.mjs';
+import {buildBoxPaintList,replayBoxPaint,transformMatrix} from '../platforms/wechat/ui-paint/box-paint.mjs';
 const el=()=>({localName:'div',childNodes:[]});
 const rect={x:0,y:0,width:100,height:50};
 const snap={rect:()=>rect};
@@ -84,4 +84,11 @@ test('transformed text shadows scale blur and offsets using the Canvas matrix',(
  replayBoxPaint(ctx,{schema:1,commands:[{op:'text',text:'A',font:'16px serif',lang:'en',x:10,y:20,letterSpacing:0,color:'#fff',shadows:[{dx:1,dy:2,blur:3,color:'#000'}]}]});
  assert.equal(observed[0].blur,6);
  assert.equal(observed[0].offsetY,4);
+});
+
+
+test('CSS numeric calc products resolve in transform matrices',()=>{
+ const matrix=transformMatrix('scale(calc(0.90 * 0.48))',{x:0,y:0,width:100,height:100});
+ assert.ok(Math.abs(matrix[0]-0.432)<1e-12);
+ assert.ok(Math.abs(matrix[3]-0.432)<1e-12);
 });

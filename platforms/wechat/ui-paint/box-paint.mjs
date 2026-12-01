@@ -200,7 +200,16 @@ function rectOf(snapshot,el){
 const identity=()=>[1,0,0,1,0,0];
 const mul=(m,n)=>[m[0]*n[0]+m[2]*n[1],m[1]*n[0]+m[3]*n[1],m[0]*n[2]+m[2]*n[3],m[1]*n[2]+m[3]*n[3],m[0]*n[4]+m[2]*n[5]+m[4],m[1]*n[4]+m[3]*n[5]+m[5]];
 const translation=(x,y)=>[1,0,0,1,x,y];
-const numeric=v=>{if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(String(v))||!finite(Number(v)))throw Error('Unsupported transform number '+v);return Number(v);};
+const numeric=v=>{
+ let s=String(v).trim();
+ if(s.startsWith('calc(')&&s.endsWith(')')){
+  s=s.slice(5,-1).replace(/\s+/g,'');
+  const product=s.match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\*([+-]?(?:\d+(?:\.\d*)?|\.\d+))$/);
+  if(product)s=String(Number(product[1])*Number(product[2]));
+ }
+ if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(s)||!finite(Number(s)))throw Error('Unsupported transform number '+v);
+ return Number(s);
+};
 const distance=(v,base)=>{if(v==='0')return 0;const m=String(v).match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))(px|%)$/);if(!m)throw Error('Unsupported transform length '+v);return numeric(m[1])*(m[2]==='%'?base/100:1);};
 export function transformMatrix(value,r,origin='50% 50%'){
  if(value===undefined||value==='none')return identity();
