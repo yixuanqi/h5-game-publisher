@@ -92,3 +92,17 @@ test('CSS numeric calc products resolve in transform matrices',()=>{
  assert.ok(Math.abs(matrix[0]-0.432)<1e-12);
  assert.ok(Math.abs(matrix[3]-0.432)<1e-12);
 });
+
+
+test('fractional CSS border widths remain fractional in Canvas paint geometry',()=>{
+ const style={display:'block','border-top-width':'1.8px','border-right-width':'1.8px','border-bottom-width':'1.8px','border-left-width':'1.8px'};
+ const paintStyle={};
+ for(const side of ['top','right','bottom','left']){
+  paintStyle['border-'+side+'-style']='solid';
+  paintStyle['border-'+side+'-color']='#d8cfb8';
+ }
+ const list=buildBoxPaintList({element:el(),style,paintStyle,children:[]},snap);
+ const ring=list.commands.find(c=>c.op==='ring');
+ assert.ok(ring,'uniform fractional borders use the ring painter');
+ assert.deepEqual(ring.inner,{x:1.8,y:1.8,width:96.4,height:46.4});
+});

@@ -159,7 +159,7 @@ function borderInfo(layout,s,r,round,authoredControls=false){
  const widths=sides.map(side=>{
   const v=String(layout['border-'+side+'-width']??'0');
   if(!/^(?:0|\d+(?:\.\d+)?px)$/.test(v))throw Error('Unsupported border width '+v);
-  const w=Number.parseFloat(v);if(!Number.isInteger(w)||w>1e6)throw Error('Unsupported fractional border width');
+  const w=Number.parseFloat(v);if(!Number.isFinite(w)||w<0||w>1e6)throw Error('Invalid border width');
   return w;
  });
  const colors=widths.map((w,i)=>{
