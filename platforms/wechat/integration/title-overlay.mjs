@@ -104,33 +104,25 @@ export function createTitleOverlay({wx,window,document,screen,viewport,plan,back
   }
  }
  function draw(){
-  if(!active()){detach();frame=null;key='';stats.regions=[];return;}
-  const {width,height}=viewport.state,env={width,height,pointer:'coarse'};
-  if(!Number.isInteger(width)||!Number.isInteger(height)||width<320||height<180||width*height>1048576)throw Error('Unsupported UI viewport');
-  const root=document.getElementById('title-screen');
-  // Include live ancestor style/class and title subtree in invalidation;
-  // no forced revealed/mobile classes or static node coordinates.
-  const next=JSON.stringify([width,height,document.body.className,root.parentElement.getAttribute('style'),root.outerHTML]);
-  if(next!==key){
-   const built=buildLiveGameplayFrame({document,plan,backend,env,wx,measure:d=>measureCanvasRun(measureCtx,d)});
-   frame=built;key=next;stats.layoutBuilds++;
-   Object.assign(stats,built.stats,{viewport:{width,height}});
-  }
-  const hasCanvas=frame?.frames.some(item=>item.list.commands.some(c=>c.op==='canvas'));
-  if(!surface||hasCanvas){
-   const layer=createSurface(width,height),ctx=layer.getContext('2d');
-   if(!ctx){layer.close?.();throw Error('Gameplay UI paint context unavailable');}
-   try{
+   if(!active()){detach();frame=null;key='';stats.regions=[];return;}
+   const {width,height}=viewport.state,env={width,height,pointer:'coarse'};
+   if(!Number.isInteger(width)||!Number.isInteger(height)||width<320||height<180||width*height>1048576)throw Error('Unsupported UI viewport');
+   const root=document.getElementById('title-screen');
+   // Include live ancestor style/class and title subtree in invalidation;
+   // no forced revealed/mobile classes or static node coordinates.
+   const next=JSON.stringify([width,height,document.body.className,root.parentElement.getAttribute('style'),root.outerHTML]);
+   if(next!==key){
+    const built=buildLiveTitleFrame({document,plan,backend,env,measure:d=>measureCanvasRun(measureCtx,d)});
+    const layer=createSurface(width,height),ctx=layer.getContext('2d');
     ctx.clearRect(0,0,width,height);
-    const canvasSourceOf=el=>{const source=canvasBridge?.getSurface?.(el)??null;if(source){stats.canvasDraws++;stats.canvasBridgeSurfaces=canvasBridge?.stats?.surfaces??0;}return source;};
-    for(const item of frame.frames)replayBoxPaint(ctx,item.list,{createSurface,replaySvg:replaySvgPaint,canvasSourceOf});
-   }catch(error){layer.close?.();throw error;}
-   const previous=surface;surface=layer;previous?.close?.();
+    replayBoxPaint(ctx,built.list,{createSurface,replaySvg:replaySvgPaint});
+    frame=built;surface=layer;key=next;stats.layoutBuilds++;
+    Object.assign(stats,{nodeCount:built.nodeCount,textCount:built.textCount,generatedCount:built.generatedCount,regions:built.regions.map(({element,...r})=>r)});
+   }
+   const ctx=screen.getContext('2d');ctx.save();
+   try{ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.shadowBlur=0;ctx.drawImage(surface,0,0,screen.width,screen.height);}finally{ctx.restore();}
+   stats.draws++;attach();
   }
-  const ctx=screen.getContext('2d');ctx.save();
-  try{ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.shadowBlur=0;ctx.drawImage(surface,0,0,screen.width,screen.height);}finally{ctx.restore();}
-  stats.draws++;attach();
- }
  return {draw,stats,dispose(){if(disposed)return;disposed=true;detach();frame=null;surface=null;}};
 }
 
@@ -245,14 +237,19 @@ export function createGameplayOverlay({wx,window,document,screen,viewport,plan,b
   const next=JSON.stringify([width,height,document.body.className,document.body.getAttribute('style'),ancestors,roots.map(r=>r?.outerHTML)]);
   if(next!==key){
    const built=buildLiveGameplayFrame({document,plan,backend,env,wx,measure:d=>measureCanvasRun(measureCtx,d)});
+   frame=built;key=next;stats.layoutBuilds++;
+   Object.assign(stats,built.stats,{viewport:{width,height}});
+  }
+  const hasCanvas=frame?.frames.some(item=>item.list.commands.some(c=>c.op==='canvas'));
+  if(!surface||hasCanvas){
    const layer=createSurface(width,height),ctx=layer.getContext('2d');
    if(!ctx){layer.close?.();throw Error('Gameplay UI paint context unavailable');}
    try{
     ctx.clearRect(0,0,width,height);
-    for(const item of built.frames)replayBoxPaint(ctx,item.list,{createSurface,replaySvg:replaySvgPaint});
+    const canvasSourceOf=el=>{const source=canvasBridge?.getSurface?.(el)??null;if(source){stats.canvasDraws++;stats.canvasBridgeSurfaces=canvasBridge?.stats?.surfaces??0;}return source;};
+    for(const item of frame.frames)replayBoxPaint(ctx,item.list,{createSurface,replaySvg:replaySvgPaint,canvasSourceOf});
    }catch(error){layer.close?.();throw error;}
-   const previous=surface;frame=built;surface=layer;key=next;stats.layoutBuilds++;previous?.close?.();
-   Object.assign(stats,built.stats,{viewport:{width,height}});
+   const previous=surface;surface=layer;previous?.close?.();
   }
   const ctx=screen.getContext('2d');if(!ctx||!surface)throw Error('Gameplay UI screen surface unavailable');
   ctx.save();
