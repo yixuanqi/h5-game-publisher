@@ -57,6 +57,7 @@ test('inset shadows are painted over the background and replay within the box cl
  assert.deepEqual(list.commands.map(c=>c.op),['fill','insetShadow']);
  let depth=0,clips=0,fills=0;
  const ctx={globalAlpha:1,shadowBlur:0,shadowColor:'transparent',shadowOffsetX:0,shadowOffsetY:0,
+  getTransform(){return {a:1,b:0,c:0,d:1,e:0,f:0};},
   save(){depth++;},restore(){depth--;},beginPath(){},rect(){},clip(){clips++;},moveTo(){},lineTo(){},arcTo(){},closePath(){},fill(){fills++;}};
  replayBoxPaint(ctx,list);
  assert.equal(depth,0);assert.equal(clips,1);assert.equal(fills,2);
