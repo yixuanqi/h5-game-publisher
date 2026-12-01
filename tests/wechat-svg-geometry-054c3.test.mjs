@@ -38,7 +38,7 @@ test('polygon geometry uses authored points rather than a control hull',()=>{
 test('SVG primitive inline paint styles preserve geometry while transforms remain rejected',()=>{
  const circle=node('circle',{cx:'38',cy:'38',r:'35',style:'stroke-dashoffset: 109.95; stroke: #fff; opacity: 0.8;'});
  const root=node('svg',{viewBox:'0 0 76 76'},[circle]);
- assert.deepEqual(svgDescendantRects(root,{x:10,y:20,width:76,height:76}).get(circle),{x:11,y:21,width:70,height:70});
+ assert.deepEqual(svgDescendantRects(root,{x:10,y:20,width:76,height:76}).get(circle),{x:13,y:23,width:70,height:70});
  const transformed=node('circle',{cx:'38',cy:'38',r:'35',style:'transform: rotate(10deg);'});
  assert.throws(()=>svgDescendantRects(node('svg',{viewBox:'0 0 76 76'},[transformed]),{x:0,y:0,width:76,height:76}),/Unsupported SVG transform/);
 });
