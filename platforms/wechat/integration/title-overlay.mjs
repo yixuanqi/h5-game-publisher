@@ -168,8 +168,9 @@ function buildLiveGameplayRoot({document,root,plan,backend,env,measure,safeArea}
   }
   if(el===root){style.width=env.width+'px';style.height=env.height+'px';}
   const text=hidden?null:directTextRun(el);
-  if(text&&['inline-flex','inline-grid'].includes(style.display))style.display='block';
-  if(el.localName==='button'&&style.display==='inline-flex')style.display='flex';
+  // Text-only flex controls are measured and painted as text leaves. Blockify
+  // their layout representation so Taffy does not need an HTML flex text item.
+  if(text&&['inline-flex','inline-grid','flex','grid'].includes(style.display))style.display='block';
   const n={element:el,style,textStyle,paintStyle,establishesFixedContainingBlock:fixed(values),
    fixedAncestorOutsideTree:outside,children:[],...(el.localName==='canvas'?{canvasPlaceholder:true}:{})};
   nodes.push(n);
